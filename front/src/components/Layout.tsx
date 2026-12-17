@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
+import { useState } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router-dom'
 import { api, type ServicesHealth } from '../api'
 import { useAuth } from '../auth'
@@ -47,7 +48,14 @@ function Icon({ name }: { name: keyof typeof ICONS }) {
   )
 }
 
-const NAV: { to: string; label: string; icon: keyof typeof ICONS; children?: { to: string; label: string }[] }[] = [
+interface NavItem {
+  to: string
+  label: string
+  icon: keyof typeof ICONS
+  children?: { to: string; label: string }[]
+}
+
+const NAV: NavItem[] = [
   { to: '/agenda', label: 'Agenda', icon: 'agenda' },
   { to: '/confirmacoes', label: 'Confirmações', icon: 'calendar' },
   { to: '/whatsapp', label: 'WhatsApp', icon: 'message' },
@@ -63,6 +71,45 @@ const NAV: { to: string; label: string; icon: keyof typeof ICONS; children?: { t
   },
   { to: '/logs', label: 'Logs', icon: 'list' },
 ] as const
+
+/**
+ * Item com submenu (Configurações): clique abre/fecha. Fica aberto sozinho enquanto
+ * uma das subpáginas está aberta; nas outras páginas, segue a escolha do usuário.
+ */
+function NavGroup({ item, pathname }: { item: NavItem; pathname: string }) {
+  const inside = pathname.startsWith(item.to)
+  // null = automático (aberto só dentro das subpáginas)
+  const [choice, setChoice] = useState<{ open: boolean; at: string } | null>(null)
+  // a escolha vale até trocar de página; ao entrar numa subpágina, abre de novo
+  const open = choice && (choice.at === pathname || !inside) ? choice.open : inside
+  const id = `nav-sub-${item.to.replace(/\W/g, '')}`
+  return (
+    <div className="nav-group">
+      <button
+        type="button"
+        className={`nav-toggle${inside ? ' active-parent' : ''}`}
+        aria-expanded={open}
+        aria-controls={id}
+        onClick={() => setChoice({ open: !open, at: pathname })}
+      >
+        <Icon name={item.icon} />
+        {item.label}
+        <svg className={`nav-chevron${open ? ' open' : ''}`} viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M9 6l6 6-6 6" />
+        </svg>
+      </button>
+      {open && (
+        <div className="nav-sub" id={id}>
+          {item.children!.map((c) => (
+            <NavLink key={c.to} to={c.to}>
+              {c.label}
+            </NavLink>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
 
 function ServiceDot({ label, up }: { label: string; up: boolean | undefined }) {
   const color = up === undefined ? 'var(--text-muted)' : up ? 'var(--ok)' : 'var(--danger)'
@@ -95,19 +142,7 @@ export function Layout() {
         <nav className="nav">
           {NAV.map((n) =>
             n.children ? (
-              <div key={n.to} className="nav-group">
-                <NavLink to={n.children[0]!.to} className={() => (pathname.startsWith(n.to) ? 'active-parent' : '')}>
-                  <Icon name={n.icon} />
-                  {n.label}
-                </NavLink>
-                <div className="nav-sub">
-                  {n.children.map((c) => (
-                    <NavLink key={c.to} to={c.to}>
-                      {c.label}
-                    </NavLink>
-                  ))}
-                </div>
-              </div>
+              <NavGroup key={n.to} item={n} pathname={pathname} />
             ) : (
               <NavLink key={n.to} to={n.to}>
                 <Icon name={n.icon} />
