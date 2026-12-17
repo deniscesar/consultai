@@ -34,8 +34,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     },
     logout: async () => {
       await api.post('/api/auth/logout').catch(() => undefined)
-      queryClient.clear()
+      // marca "sem usuário" na mesma consulta que a tela observa (leva ao login)...
+      await queryClient.cancelQueries()
       queryClient.setQueryData(['me'], null)
+      // ...e só então descarta os dados das outras telas. Não usar queryClient.clear():
+      // ele remove também a consulta ['me'] e a tela continua presa ao usuário antigo.
+      queryClient.removeQueries({ predicate: (q) => q.queryKey[0] !== 'me' })
     },
   }
 
