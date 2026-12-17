@@ -5,7 +5,7 @@
 import { hashPassword } from '../src/auth/password.js'
 
 async function readHidden(prompt: string): Promise<string> {
-  process.stdout.write(prompt)
+  process.stderr.write(prompt)
   const stdin = process.stdin
   if (!stdin.isTTY) {
     // entrada redirecionada (ex.: echo senha | npm run hash-password)
@@ -23,7 +23,7 @@ async function readHidden(prompt: string): Promise<string> {
         stdin.setRawMode(false)
         stdin.pause()
         stdin.off('data', onData)
-        process.stdout.write('\n')
+        process.stderr.write("\n")
         resolve(value)
       } else if (ch === '\u0003') {
         process.exit(1) // Ctrl+C

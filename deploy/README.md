@@ -12,7 +12,19 @@ Só o **front** fica exposto. Os outros serviços ficam na rede interna do Docke
 
 ## 1. Prepare as variáveis
 
-Use [`stack.env.example`](stack.env.example) como modelo. Gere valores **novos** para produção:
+**Jeito mais fácil:** no seu computador, na raiz do projeto, rode
+
+```bash
+bash deploy/gerar-stack-env.sh
+```
+
+Ele pergunta os dados do Simples Dental e a senha do painel, gera chaves novas e cria `deploy/stack.env`
+(que não vai para o git). Copie o conteúdo para o Portainer (no Mac: `pbcopy < deploy/stack.env`).
+
+> Todas as variáveis obrigatórias precisam ter valor. Colar o modelo com linhas vazias dá o erro
+> `required variable … is missing a value`.
+
+Ou, manualmente, use [`stack.env.example`](stack.env.example) como modelo e gere valores **novos**:
 
 ```bash
 openssl rand -hex 32      # rode 3 vezes: SESSION_SECRET, WHATSAPP_API_KEY, SCHEDULING_API_KEY
