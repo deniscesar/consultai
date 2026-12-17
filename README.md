@@ -22,3 +22,7 @@ cd front                   && npm run dev   # http://localhost:5173
 ```
 
 Na primeira vez, defina a senha do painel: `cd back/api-gateway && npm run hash-password`.
+
+## Produção (Docker / Portainer)
+
+Todos os serviços sobem com o `docker-compose.yml` da raiz. Passo a passo em [`deploy/README.md`](deploy/README.md).

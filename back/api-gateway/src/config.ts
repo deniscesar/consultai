@@ -8,7 +8,7 @@ const schema = z.object({
   // --- Login do painel
   ADMIN_USERNAME: z.string().trim().min(1, 'defina o usuário do painel'),
   /** Gerado com: npm run hash-password */
-  ADMIN_PASSWORD_HASH: z.string().startsWith('scrypt$', 'gere com: npm run hash-password'),
+  ADMIN_PASSWORD_HASH: z.string().regex(/^scrypt[$:]/, 'gere com: npm run hash-password'),
   /** Segredo para assinar a sessão (mín. 32 caracteres) */
   SESSION_SECRET: z.string().min(32, 'SESSION_SECRET precisa ter pelo menos 32 caracteres'),
   SESSION_HOURS: z.coerce.number().min(1).max(24 * 30).default(12),

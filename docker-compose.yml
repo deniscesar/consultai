@@ -1,0 +1,88 @@
+# Consultai — todos os serviços em uma stack (Docker Compose / Portainer)
+#
+# Só o painel (front) fica exposto, na porta PANEL_PORT. Os demais serviços
+# conversam pela rede interna do Docker e não são acessíveis de fora.
+#
+# As variáveis ${...} vêm do arquivo .env ao lado deste (veja deploy/stack.env.example)
+# ou da seção "Environment variables" da stack no Portainer.
+
+name: consultai
+
+x-common: &common
+  restart: unless-stopped
+  logging:
+    driver: json-file
+    options:
+      max-size: 10m
+      max-file: '5'
+
+services:
+  whatsapp-service:
+    <<: *common
+    build: ./back/whatsapp-service
+    image: consultai/whatsapp-service:latest
+    environment:
+      API_KEY: ${WHATSAPP_API_KEY:?defina WHATSAPP_API_KEY}
+      SCHEDULING_SERVICE_URL: http://scheduling-service:3334
+      SCHEDULING_API_KEY: ${SCHEDULING_API_KEY:?defina SCHEDULING_API_KEY}
+      TIMEZONE: ${TIMEZONE:-America/Sao_Paulo}
+      TZ: ${TIMEZONE:-America/Sao_Paulo}
+      WA_SEND_INTERVAL_MS: ${WA_SEND_INTERVAL_MS:-60000}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      WA_ALLOW_SELF_CHAT: 'false'
+    volumes:
+      - whatsapp-data:/app/data
+    depends_on:
+      scheduling-service:
+        condition: service_healthy
+
+  scheduling-service:
+    <<: *common
+    build: ./back/scheduling-service
+    image: consultai/scheduling-service:latest
+    environment:
+      API_KEY: ${SCHEDULING_API_KEY:?defina SCHEDULING_API_KEY}
+      TIMEZONE: ${TIMEZONE:-America/Sao_Paulo}
+      TZ: ${TIMEZONE:-America/Sao_Paulo}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      SIMPLES_DENTAL_USERNAME: ${SIMPLES_DENTAL_USERNAME:?defina SIMPLES_DENTAL_USERNAME}
+      SIMPLES_DENTAL_PASSWORD: ${SIMPLES_DENTAL_PASSWORD:?defina SIMPLES_DENTAL_PASSWORD}
+      SIMPLES_DENTAL_COMPANY_ID: ${SIMPLES_DENTAL_COMPANY_ID:-}
+      SIMPLES_DENTAL_PROFESSIONAL_IDS: ${SIMPLES_DENTAL_PROFESSIONAL_IDS:-}
+      WORK_HOURS: ${WORK_HOURS:-08:00-12:00,13:00-18:00}
+    volumes:
+      - scheduling-data:/app/data
+
+  api-gateway:
+    <<: *common
+    build: ./back/api-gateway
+    image: consultai/api-gateway:latest
+    environment:
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
+      ADMIN_PASSWORD_HASH: ${ADMIN_PASSWORD_HASH:?defina ADMIN_PASSWORD_HASH (npm run hash-password)}
+      SESSION_SECRET: ${SESSION_SECRET:?defina SESSION_SECRET}
+      SESSION_HOURS: ${SESSION_HOURS:-12}
+      # true quando o painel for acessado por HTTPS
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      WHATSAPP_SERVICE_URL: http://whatsapp-service:3333
+      WHATSAPP_API_KEY: ${WHATSAPP_API_KEY:?defina WHATSAPP_API_KEY}
+      SCHEDULING_SERVICE_URL: http://scheduling-service:3334
+      SCHEDULING_API_KEY: ${SCHEDULING_API_KEY:?defina SCHEDULING_API_KEY}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      TZ: ${TIMEZONE:-America/Sao_Paulo}
+
+  front:
+    <<: *common
+    build: ./front
+    image: consultai/front:latest
+    ports:
+      - '${PANEL_PORT:-8080}:80'
+    depends_on:
+      api-gateway:
+        condition: service_healthy
+
+volumes:
+  # sessão do WhatsApp (QR code), configurações e registro de envios — NÃO apague
+  whatsapp-data:
+  # configurações de atendimento e profissionais
+  scheduling-data:
