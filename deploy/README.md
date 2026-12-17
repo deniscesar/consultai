@@ -61,8 +61,8 @@ Atualizar: `git pull && docker compose up -d --build`.
 2. **WhatsApp:** leia o QR code com o celular da clínica (a sessão do computador de desenvolvimento não vem junto).
    > Desligue o whatsapp-service do computador de desenvolvimento antes, para não ter dois serviços respondendo
    > aos mesmos pacientes.
-3. **Configurações → Atendimento:** confira as profissionais, horários e feriados.
-4. **Configurações → Mensagens:** ligue o envio automático quando estiver tudo certo.
+3. **Configurações → Atendimento:** confira o horário de atendimento e os feriados.
+4. **Configurações → Profissionais:** confira as profissionais e ligue o envio automático de cada profissional (e o horário) quando estiver tudo certo.
 5. **Confirmações → Ver prévia** para conferir antes do primeiro envio.
 
 ## Dados (volumes)

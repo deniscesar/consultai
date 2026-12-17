@@ -91,15 +91,12 @@ export interface Professional {
   id: number
   name: string
   active: boolean
+  autoConfirmation: { enabled: boolean; time: string }
 }
 
 export interface WhatsAppSettings {
   clinicName: string
   sendIntervalSeconds: number
-  autoConfirmation: {
-    enabled: boolean
-    time: string
-  }
   messages: {
     confirmation: string
     confirmed: string
@@ -154,11 +151,21 @@ export interface ConfirmationRunReport {
   error?: string
 }
 
-export interface ConfirmationsStatus {
+export interface AutoConfirmationProfessional {
+  id: string
+  name: string
+  active: boolean
+  /** ativa e com envio automático ligado */
   enabled: boolean
   time: string
   nextRunAt: string | null
+  lastAutoRunDate: string | null
+}
+
+export interface ConfirmationsStatus {
   running: boolean
+  configError: string | null
+  professionals: AutoConfirmationProfessional[]
   progress: {
     trigger: 'auto' | 'manual'
     targetDate: string
@@ -167,6 +174,5 @@ export interface ConfirmationsStatus {
     done: number
     counts: Record<ConfirmationResult, number>
   } | null
-  lastAutoRunDate: string | null
   lastRun: ConfirmationRunReport | null
 }

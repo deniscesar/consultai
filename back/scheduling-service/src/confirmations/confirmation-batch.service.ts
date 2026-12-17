@@ -30,6 +30,10 @@ const SD_AGENDADA = 0
 
 const STATUS_NAME: Record<number, string> = {
   1: 'Já confirmada',
+  2: 'Em atendimento',
+  3: 'Finalizada',
+  4: 'Paciente aguardando',
+  7: 'Falta',
   5: 'Cancelada pelo profissional',
   6: 'Cancelada pelo paciente',
 }

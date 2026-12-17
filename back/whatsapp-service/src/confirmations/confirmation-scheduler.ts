@@ -3,8 +3,7 @@ import { dirname } from 'node:path'
 import type { Logger } from 'pino'
 import type { AppointmentConfirmationService } from '../appointments/appointment-flow.service.js'
 import { addDays, localParts, weekdayOf, zonedTime, type LocalDate } from '../infra/time.js'
-import type { SchedulingClient } from '../scheduling/scheduling.client.js'
-import type { WhatsAppSettings } from '../settings.js'
+import type { AutoProfessional, SchedulingClient } from '../scheduling/scheduling.client.js'
 import { WhatsAppError, type WhatsAppService } from '../whatsapp/whatsapp.service.js'
 
 export type ItemResult = 'sent' | 'would_send' | 'already_sent' | 'skipped' | 'failed'
@@ -15,7 +14,7 @@ export interface RunReport {
   dryRun: boolean
   runDate: LocalDate
   targetDate: LocalDate
-  /** Profissionais escolhidas no envio manual; null = as ativas da configuração */
+  /** Profissionais do envio; null = as ativas da configuração */
   professionalIds: string[] | null
   counts: Record<ItemResult, number>
   items: {
@@ -35,8 +34,8 @@ export interface RunReport {
 interface State {
   /** "<idConsulta>@<início ISO>" -> quando foi enviado */
   sent: Record<string, string>
-  /** Último dia em que o envio automático rodou */
-  lastAutoRunDate: LocalDate | null
+  /** Último dia em que o envio automático de cada profissional rodou: id -> dia */
+  lastAutoRunByProfessional: Record<string, LocalDate>
   lastRun: RunReport | null
 }
 
@@ -46,30 +45,39 @@ export class RunInProgressError extends Error {
   }
 }
 
+/** De quanto em quanto tempo o agendador confere se há envio a fazer (e relê a configuração) */
+const TICK_MS = 30_000
 /** Depois do horário, até quando ainda vale fazer o envio atrasado (serviço estava fora do ar) */
 const CATCH_UP_WINDOW_MS = 6 * 3600_000
-/** Se o WhatsApp estiver desconectado na hora do envio, tenta de novo a cada… */
+/** Após uma falha, espera antes de tentar de novo */
 const RETRY_MS = 10 * 60_000
-/** Máximo de tentativas do envio automático por dia (evita bloquear o login no Simples Dental) */
+/** Máximo de tentativas por profissional por dia (evita bloquear o login no Simples Dental) */
 const MAX_AUTO_ATTEMPTS = 3
 /** Registros de envio guardados (para evitar duplicatas) */
 const KEEP_SENT_DAYS = 30
 
 /**
- * Envia automaticamente, de segunda a sexta no horário configurado, as confirmações
- * das consultas do próximo dia útil (sexta → segunda). Nunca envia duas vezes a
- * mesma consulta para o mesmo horário.
+ * Envio automático por profissional: de segunda a sexta, no horário configurado para
+ * cada uma (painel → Configurações → Atendimento → Profissionais), envia as confirmações
+ * das consultas do próximo dia útil (sexta → segunda). Nunca envia duas vezes a mesma
+ * consulta para o mesmo horário.
  */
 export class ConfirmationScheduler {
   private state: State
-  private timer: NodeJS.Timeout | null = null
+  private tickTimer: NodeJS.Timeout | null = null
+  private ticking = false
   private running = false
   /** Envio em andamento (para mostrar o progresso no painel) */
   private current: { report: RunReport; total: number } | null = null
-  private nextRunAt: Date | null = null
-  /** Tentativas do envio automático hoje: dia -> quantidade */
-  private attempts: { day: LocalDate; count: number } = { day: '', count: 0 }
-  private retryTimer: NodeJS.Timeout | null = null
+
+  /** Configuração lida do serviço de agendamentos */
+  private professionals: AutoProfessional[] = []
+  private configLoaded = false
+  private configLoadedAt = 0
+  private configError: string | null = null
+  /** Ligada (ou horário mudado) depois do horário de hoje: só começa no próximo dia útil */
+  private readonly skipToday: Record<string, LocalDate> = {}
+  private readonly attempts: Record<string, { day: LocalDate; count: number; nextAt: number }> = {}
   private readonly log: Logger
 
   constructor(
@@ -77,7 +85,6 @@ export class ConfirmationScheduler {
       whatsapp: WhatsAppService
       flow: AppointmentConfirmationService
       scheduling: SchedulingClient
-      settings: () => WhatsAppSettings
       statePath: string
       timeZone: string
       logger: Logger
@@ -87,41 +94,31 @@ export class ConfirmationScheduler {
     this.state = this.load()
   }
 
-  /** Agenda o próximo envio e faz o envio atrasado de hoje, se for o caso */
   start(): void {
-    this.reschedule()
-    void this.catchUp()
+    void this.tick()
+    this.tickTimer = setInterval(() => void this.tick(), TICK_MS)
   }
 
   stop(): void {
-    if (this.timer) clearTimeout(this.timer)
-    if (this.retryTimer) clearTimeout(this.retryTimer)
-    this.timer = null
-    this.retryTimer = null
+    if (this.tickTimer) clearInterval(this.tickTimer)
+    this.tickTimer = null
   }
 
-  /** Recalcula o próximo envio (chamar quando as configurações mudarem) */
-  reschedule(): void {
-    this.stop()
-    const cfg = this.deps.settings().autoConfirmation
-    if (!cfg.enabled) {
-      this.nextRunAt = null
-      this.log.info('Envio automático desligado')
-      return
-    }
-    this.nextRunAt = this.computeNextRun(new Date())
-    const delay = Math.min(this.nextRunAt.getTime() - Date.now(), 2 ** 31 - 1)
-    this.timer = setTimeout(() => void this.onTimer(), Math.max(delay, 0))
-    this.log.info({ nextRunAt: this.nextRunAt }, 'Próximo envio automático agendado')
-  }
-
-  status() {
-    const cfg = this.deps.settings().autoConfirmation
+  async status() {
+    if (Date.now() - this.configLoadedAt > 5000) await this.refreshConfig()
+    const now = new Date()
     return {
-      enabled: cfg.enabled,
-      time: cfg.time,
-      nextRunAt: this.nextRunAt,
       running: this.running,
+      configError: this.configError,
+      professionals: this.professionals.map((p) => ({
+        id: String(p.id),
+        name: p.name,
+        active: p.active,
+        enabled: p.active && p.autoConfirmation.enabled,
+        time: p.autoConfirmation.time,
+        nextRunAt: this.nextRunOf(p, now),
+        lastAutoRunDate: this.state.lastAutoRunByProfessional[String(p.id)] ?? null,
+      })),
       progress: this.current
         ? {
             trigger: this.current.report.trigger,
@@ -132,15 +129,10 @@ export class ConfirmationScheduler {
             counts: this.current.report.counts,
           }
         : null,
-      lastAutoRunDate: this.state.lastAutoRunDate,
       lastRun: this.state.lastRun,
     }
   }
 
-  /**
-   * Executa o envio para o próximo dia útil.
-   * @param dryRun só mostra o que seria enviado, sem enviar
-   */
   /**
    * Começa um envio em segundo plano e retorna na hora (com intervalo de 1 min
    * entre mensagens, um envio pode levar muitos minutos). Acompanhe por status().
@@ -150,18 +142,20 @@ export class ConfirmationScheduler {
     this.run(trigger, opts).catch((err) => this.log.error({ err }, 'Erro no envio de confirmações'))
   }
 
+  /**
+   * Executa o envio para o próximo dia útil.
+   * @param dryRun só mostra o que seria enviado, sem enviar
+   */
   async run(
     trigger: 'auto' | 'manual',
     { dryRun = false, professionalIds }: { dryRun?: boolean; professionalIds?: string[] } = {},
   ): Promise<RunReport> {
     if (this.running) throw new RunInProgressError()
     this.running = true
-    const runDate = this.today()
     try {
-      const report = await this.execute(trigger, runDate, dryRun, professionalIds)
+      const report = await this.execute(trigger, this.today(), dryRun, professionalIds)
       if (!dryRun) {
         this.state.lastRun = report
-        if (trigger === 'auto' && !report.error) this.state.lastAutoRunDate = runDate
         this.save()
       }
       return report
@@ -171,57 +165,136 @@ export class ConfirmationScheduler {
     }
   }
 
-  // ---------------------------------------------------------------- internos
+  // ---------------------------------------------------------------- agendamento
 
-  private async onTimer(): Promise<void> {
-    await this.runAuto()
-    this.reschedule()
+  /** Relê a configuração e dispara o envio das profissionais cujo horário chegou */
+  private async tick(): Promise<void> {
+    if (this.ticking) return
+    this.ticking = true
+    try {
+      await this.refreshConfig()
+      if (this.running) return // outro envio em andamento: confere de novo no próximo ciclo
+
+      const now = new Date()
+      const due = this.professionals.filter((p) => this.isDue(p, now))
+      if (due.length === 0) return
+      const ids = due.map((p) => String(p.id))
+      const today = this.today()
+      for (const id of ids) {
+        const a = this.attempts[id]
+        this.attempts[id] = a && a.day === today ? { ...a, count: a.count + 1 } : { day: today, count: 1, nextAt: 0 }
+      }
+
+      let problem: string | null = null
+      if (this.deps.whatsapp.getStatus().status !== 'connected') {
+        problem = 'WhatsApp desconectado na hora do envio automático'
+      } else {
+        this.log.info({ professionals: due.map((p) => p.name) }, 'Envio automático iniciado')
+        try {
+          const report = await this.run('auto', { professionalIds: ids })
+          if (report.error) problem = report.error
+        } catch (err) {
+          if (err instanceof RunInProgressError) {
+            for (const id of ids) this.attempts[id]!.count-- // não conta como tentativa
+            return
+          }
+          this.log.error({ err }, 'Erro no envio automático')
+          problem = 'Erro no envio automático'
+        }
+      }
+
+      if (!problem) {
+        for (const id of ids) this.state.lastAutoRunByProfessional[id] = today
+        this.save()
+        return
+      }
+      for (const p of due) {
+        const a = this.attempts[String(p.id)]!
+        a.nextAt = Date.now() + RETRY_MS
+        if (a.count < MAX_AUTO_ATTEMPTS) {
+          this.log.error({ professional: p.name, attempt: a.count, problem }, `${problem}; nova tentativa em 10 minutos`)
+        } else {
+          this.log.error(
+            { professional: p.name, attempt: a.count, problem },
+            `${problem}; desistindo por hoje. Use "Enviar agora" no painel depois de resolver.`,
+          )
+        }
+      }
+    } catch (err) {
+      this.log.error({ err }, 'Erro no agendador de confirmações')
+    } finally {
+      this.ticking = false
+    }
   }
 
-  private async catchUp(): Promise<void> {
-    const cfg = this.deps.settings().autoConfirmation
-    const today = this.today()
-    if (!cfg.enabled || this.state.lastAutoRunDate === today || !this.isRunDay(today)) return
-    const at = zonedTime(today, this.minutesOf(cfg.time), this.deps.timeZone)
-    const late = Date.now() - at.getTime()
-    if (late < 0 || late > CATCH_UP_WINDOW_MS) return
-    this.log.warn({ scheduledFor: at }, 'Envio automático de hoje não foi feito; fazendo agora')
-    await this.runAuto()
-  }
+  private async refreshConfig(): Promise<void> {
+    let next: AutoProfessional[]
+    try {
+      next = await this.deps.scheduling.professionals()
+      this.configError = null
+    } catch (err) {
+      if (!this.configError) this.log.error({ err }, 'Não foi possível ler as profissionais no serviço de agendamentos')
+      this.configError = 'Serviço de agendamentos indisponível'
+      return
+    }
 
-  private async runAuto(): Promise<void> {
-    const today = this.today()
-    if (!this.deps.settings().autoConfirmation.enabled || this.state.lastAutoRunDate === today) return
-    if (this.attempts.day !== today) this.attempts = { day: today, count: 0 }
-    if (this.attempts.count >= MAX_AUTO_ATTEMPTS) return
-    this.attempts.count++
-
-    let problem: string | null = null
-    if (!(await this.waitForWhatsApp(120_000))) {
-      problem = 'WhatsApp desconectado na hora do envio automático'
-    } else {
-      try {
-        const report = await this.run('auto')
-        if (report.error) problem = report.error
-      } catch (err) {
-        if (err instanceof RunInProgressError) return
-        this.log.error({ err }, 'Erro no envio automático')
-        problem = 'Erro no envio automático'
+    // Ligada (ou horário mudado) depois do horário de hoje: não dispara agora, começa no próximo dia útil.
+    // Na primeira leitura (serviço acabou de subir) não marca: assim o envio atrasado acontece.
+    if (this.configLoaded) {
+      const today = this.today()
+      const now = Date.now()
+      for (const p of next) {
+        const before = this.professionals.find((x) => x.id === p.id)
+        const wasOn = before ? before.active && before.autoConfirmation.enabled : false
+        const isOn = p.active && p.autoConfirmation.enabled
+        const changed = !wasOn || before!.autoConfirmation.time !== p.autoConfirmation.time
+        if (isOn && changed) {
+          const at = zonedTime(today, this.minutesOf(p.autoConfirmation.time), this.deps.timeZone).getTime()
+          if (at <= now) {
+            this.skipToday[String(p.id)] = today
+            this.log.info({ professional: p.name }, 'Envio automático ligado após o horário de hoje: começa no próximo dia útil')
+          }
+        }
+        if (isOn !== wasOn) this.log.info({ professional: p.name, enabled: isOn, time: p.autoConfirmation.time }, 'Envio automático alterado')
       }
     }
-    if (!problem) return
-
-    if (this.attempts.count < MAX_AUTO_ATTEMPTS) {
-      this.log.error({ attempt: this.attempts.count, problem }, `${problem}; nova tentativa em 10 minutos`)
-      if (this.retryTimer) clearTimeout(this.retryTimer)
-      this.retryTimer = setTimeout(() => void this.catchUp(), RETRY_MS)
-    } else {
-      this.log.error(
-        { attempt: this.attempts.count, problem },
-        `${problem}; desistindo por hoje. Use "Enviar agora" no painel depois de resolver.`,
-      )
-    }
+    this.professionals = next
+    this.configLoaded = true
+    this.configLoadedAt = Date.now()
   }
+
+  /** O envio desta profissional deve acontecer agora? */
+  private isDue(p: AutoProfessional, now: Date): boolean {
+    if (!p.active || !p.autoConfirmation.enabled) return false
+    const id = String(p.id)
+    const today = localParts(now, this.deps.timeZone).date
+    if (!this.isRunDay(today)) return false
+    if (this.state.lastAutoRunByProfessional[id] === today || this.skipToday[id] === today) return false
+    const a = this.attempts[id]
+    if (a && a.day === today && (a.count >= MAX_AUTO_ATTEMPTS || a.nextAt > now.getTime())) return false
+    const at = zonedTime(today, this.minutesOf(p.autoConfirmation.time), this.deps.timeZone).getTime()
+    const late = now.getTime() - at
+    return late >= 0 && late <= CATCH_UP_WINDOW_MS
+  }
+
+  /** Próximo envio da profissional (agora, se estiver pendente) */
+  private nextRunOf(p: AutoProfessional, now: Date): Date | null {
+    if (!p.active || !p.autoConfirmation.enabled) return null
+    if (this.isDue(p, now)) return now
+    const id = String(p.id)
+    const minutes = this.minutesOf(p.autoConfirmation.time)
+    const today = localParts(now, this.deps.timeZone).date
+    for (let i = 0; i < 8; i++) {
+      const day = addDays(today, i)
+      if (!this.isRunDay(day)) continue
+      if (i === 0 && (this.state.lastAutoRunByProfessional[id] === day || this.skipToday[id] === day)) continue
+      const at = zonedTime(day, minutes, this.deps.timeZone)
+      if (at > now) return at
+    }
+    return null
+  }
+
+  // ---------------------------------------------------------------- envio
 
   private async execute(
     trigger: 'auto' | 'manual',
@@ -249,7 +322,10 @@ export class ConfirmationScheduler {
       return report
     }
     report.targetDate = batch.targetDate
-    this.log.info({ trigger, dryRun, professionalIds, targetDate: batch.targetDate, total: batch.items.length }, 'Iniciando envio de confirmações')
+    this.log.info(
+      { trigger, dryRun, professionalIds, targetDate: batch.targetDate, total: batch.items.length },
+      'Iniciando envio de confirmações',
+    )
 
     if (!dryRun) this.current = { report, total: batch.items.length }
     for (const item of batch.items) {
@@ -303,26 +379,7 @@ export class ConfirmationScheduler {
     return report
   }
 
-  private async waitForWhatsApp(timeoutMs: number): Promise<boolean> {
-    const until = Date.now() + timeoutMs
-    while (Date.now() < until) {
-      if (this.deps.whatsapp.getStatus().status === 'connected') return true
-      await new Promise((r) => setTimeout(r, 2000))
-    }
-    return this.deps.whatsapp.getStatus().status === 'connected'
-  }
-
-  private computeNextRun(now: Date): Date {
-    const minutes = this.minutesOf(this.deps.settings().autoConfirmation.time)
-    const today = localParts(now, this.deps.timeZone).date
-    for (let i = 0; i < 8; i++) {
-      const day = addDays(today, i)
-      if (!this.isRunDay(day)) continue
-      const at = zonedTime(day, minutes, this.deps.timeZone)
-      if (at > now) return at
-    }
-    throw new Error('Não foi possível calcular o próximo envio')
-  }
+  // ---------------------------------------------------------------- utilidades
 
   /** Envio roda de segunda a sexta */
   private isRunDay(day: LocalDate): boolean {
@@ -356,9 +413,13 @@ export class ConfirmationScheduler {
   private load(): State {
     try {
       const s = JSON.parse(readFileSync(this.deps.statePath, 'utf8')) as Partial<State>
-      return { sent: s.sent ?? {}, lastAutoRunDate: s.lastAutoRunDate ?? null, lastRun: s.lastRun ?? null }
+      return {
+        sent: s.sent ?? {},
+        lastAutoRunByProfessional: s.lastAutoRunByProfessional ?? {},
+        lastRun: s.lastRun ?? null,
+      }
     } catch {
-      return { sent: {}, lastAutoRunDate: null, lastRun: null }
+      return { sent: {}, lastAutoRunByProfessional: {}, lastRun: null }
     }
   }
 

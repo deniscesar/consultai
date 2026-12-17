@@ -93,7 +93,7 @@ export function buildServer(deps: {
     api.put('/settings', async (req) => ({ settings: settings.update(req.body) }))
     // ---- Envio automático de confirmações
     api.get('/confirmations/status', { logLevel: 'warn' }, async (_req, reply) =>
-      scheduler ? scheduler.status() : reply.code(503).send({ error: 'Serviço de agendamentos não configurado' }),
+      scheduler ? await scheduler.status() : reply.code(503).send({ error: 'Serviço de agendamentos não configurado' }),
     )
     /** Envia agora (ou só mostra a prévia com dryRun) as confirmações do próximo dia útil */
     api.post('/confirmations/run', async (req, reply) => {

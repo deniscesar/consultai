@@ -25,6 +25,13 @@ export interface ConfirmationBatch {
   }[]
 }
 
+export interface AutoProfessional {
+  id: number
+  name: string
+  active: boolean
+  autoConfirmation: { enabled: boolean; time: string }
+}
+
 export class SchedulingClient {
   constructor(
     private readonly baseUrl: string,
@@ -45,6 +52,12 @@ export class SchedulingClient {
     if (professionalIds?.length) query.set('professionalIds', professionalIds.join(','))
     const data = await this.call<ConfirmationBatch & { items: { start: string }[] }>('GET', `/confirmations/batch?${query}`)
     return { ...data, items: data.items.map((i) => ({ ...i, start: new Date(i.start) })) } as ConfirmationBatch
+  }
+
+  /** Profissionais cadastradas no painel, com a configuração de envio automático de cada uma */
+  async professionals(): Promise<AutoProfessional[]> {
+    const data = await this.call<{ settings: { professionals: AutoProfessional[] } }>('GET', '/settings')
+    return data.settings.professionals
   }
 
   async availableSlots(appointmentId: string, after?: Date, limit = 3): Promise<Slot[]> {

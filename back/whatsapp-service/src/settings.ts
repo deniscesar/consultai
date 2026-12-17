@@ -15,12 +15,6 @@ export const whatsappSettingsSchema = z.object({
   clinicName: z.string().trim().min(1).max(60),
   /** Intervalo mínimo entre pedidos de confirmação enviados (segundos). Respostas ao paciente não esperam. */
   sendIntervalSeconds: z.number().int().min(60, 'Mínimo de 60 segundos').max(600),
-  /** Envio automático das confirmações (segunda a sexta, para o próximo dia útil) */
-  autoConfirmation: z.object({
-    enabled: z.boolean(),
-    /** Horário do envio, HH:MM no fuso da clínica */
-    time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Use HH:MM'),
-  }),
   messages: z.object({
     confirmation: text(),
     confirmed: text(),
@@ -41,7 +35,6 @@ export function defaultWhatsAppSettings(sendIntervalMs: number): WhatsAppSetting
   return {
     clinicName: 'Consultai',
     sendIntervalSeconds: Math.min(600, Math.max(60, Math.round(sendIntervalMs / 1000))),
-    autoConfirmation: { enabled: true, time: '08:00' },
     messages: {
       confirmation: [
         'Olá, *{nome}*! 👋',

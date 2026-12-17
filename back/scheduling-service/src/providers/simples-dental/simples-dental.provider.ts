@@ -58,14 +58,19 @@ function phoneWithCountry(celular: string | null | undefined, ddi: number | null
 const SD_STATUS = {
   AGENDADA: 0,
   CONFIRMADA: 1,
+  EM_ATENDIMENTO: 2,
+  FINALIZADA: 3,
+  PACIENTE_AGUARDANDO: 4,
   CANCELADA_PROFISSIONAL: 5,
   /** Usado quando o paciente cancela pelo WhatsApp */
   CANCELADA_PACIENTE: 6,
+  FALTA: 7,
 } as const
 
 /**
  * Status numérico do Simples Dental -> status do Consultai.
- * TODO: faltam outros códigos (faltou, atendida…), se houver.
+ * 2, 3, 4 e 7 (em atendimento, finalizada, aguardando, falta) ficam como "unknown":
+ * não recebem confirmação nem são remarcados; o painel mostra o nome pelo código.
  */
 const CANCELLED: ReadonlySet<number> = new Set([SD_STATUS.CANCELADA_PROFISSIONAL, SD_STATUS.CANCELADA_PACIENTE])
 
@@ -219,6 +224,7 @@ export class SimplesDentalProvider implements SchedulingProvider {
         kind: 'commitment',
         sourceId: String(c.id),
         allDay: c.diaInteiro === true,
+        description: c.descricao?.trim() || undefined,
       })
     }
     return busy

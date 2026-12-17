@@ -18,7 +18,12 @@ const settings = new SettingsStore(config.SETTINGS_FILE, schedulingSettingsSchem
   searchDays: config.RESCHEDULE_SEARCH_DAYS,
   extraHolidays: config.EXTRA_HOLIDAYS,
   // padrão vindo do .env (sem nome); depois, editado pelo painel
-  professionals: config.SIMPLES_DENTAL_PROFESSIONAL_IDS.map((id) => ({ id, name: `Profissional ${id}`, active: true })),
+  professionals: config.SIMPLES_DENTAL_PROFESSIONAL_IDS.map((id) => ({
+    id,
+    name: `Profissional ${id}`,
+    active: true,
+    autoConfirmation: { enabled: false, time: '08:00' },
+  })),
 })
 const rulesFrom = (s: SchedulingSettings) => ({
   workHours: parseWorkHours(s.workHours),

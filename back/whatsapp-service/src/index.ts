@@ -49,13 +49,11 @@ const scheduler = scheduling
       whatsapp,
       flow: appointmentConfirmation,
       scheduling,
-      settings: () => settings.get(),
       statePath: config.CONFIRMATIONS_STATE_FILE,
       timeZone: config.TIMEZONE,
       logger,
     })
   : null
-if (scheduler) settings.onChange(() => scheduler.reschedule())
 
 const app = buildServer({ whatsapp, appointmentConfirmation, scheduler, settings, logs, apiKey: config.API_KEY, logger })
 

@@ -1,10 +1,16 @@
 import { useQuery } from '@tanstack/react-query'
-import { NavLink, Outlet } from 'react-router-dom'
+import { NavLink, Outlet, useLocation } from 'react-router-dom'
 import { api, type ServicesHealth } from '../api'
 import { useAuth } from '../auth'
 
 /** Ícones de traço (estilo Lucide), herdam a cor do texto */
 const ICONS = {
+  agenda: (
+    <>
+      <rect x="3" y="4" width="18" height="18" rx="2" />
+      <path d="M16 2v4M8 2v4M3 10h18M8 14h.01M12 14h.01M16 14h.01M8 18h.01M12 18h.01" />
+    </>
+  ),
   calendar: (
     <>
       <rect x="3" y="4" width="18" height="18" rx="2" />
@@ -41,10 +47,20 @@ function Icon({ name }: { name: keyof typeof ICONS }) {
   )
 }
 
-const NAV = [
+const NAV: { to: string; label: string; icon: keyof typeof ICONS; children?: { to: string; label: string }[] }[] = [
+  { to: '/agenda', label: 'Agenda', icon: 'agenda' },
   { to: '/confirmacoes', label: 'Confirmações', icon: 'calendar' },
   { to: '/whatsapp', label: 'WhatsApp', icon: 'message' },
-  { to: '/configuracoes', label: 'Configurações', icon: 'settings' },
+  {
+    to: '/configuracoes',
+    label: 'Configurações',
+    icon: 'settings',
+    children: [
+      { to: '/configuracoes/atendimento', label: 'Atendimento' },
+      { to: '/configuracoes/profissionais', label: 'Profissionais' },
+      { to: '/configuracoes/mensagens', label: 'Mensagens do WhatsApp' },
+    ],
+  },
   { to: '/logs', label: 'Logs', icon: 'list' },
 ] as const
 
@@ -67,6 +83,8 @@ export function Layout() {
     refetchInterval: 15_000,
   })
 
+  const { pathname } = useLocation()
+
   return (
     <div className="app">
       <aside className="sidebar">
@@ -75,12 +93,28 @@ export function Layout() {
           Consultai
         </div>
         <nav className="nav">
-          {NAV.map((n) => (
-            <NavLink key={n.to} to={n.to}>
-              <Icon name={n.icon} />
-              {n.label}
-            </NavLink>
-          ))}
+          {NAV.map((n) =>
+            n.children ? (
+              <div key={n.to} className="nav-group">
+                <NavLink to={n.children[0]!.to} className={() => (pathname.startsWith(n.to) ? 'active-parent' : '')}>
+                  <Icon name={n.icon} />
+                  {n.label}
+                </NavLink>
+                <div className="nav-sub">
+                  {n.children.map((c) => (
+                    <NavLink key={c.to} to={c.to}>
+                      {c.label}
+                    </NavLink>
+                  ))}
+                </div>
+              </div>
+            ) : (
+              <NavLink key={n.to} to={n.to}>
+                <Icon name={n.icon} />
+                {n.label}
+              </NavLink>
+            ),
+          )}
         </nav>
         <div className="sidebar-footer">
           <div className="stack" style={{ gap: 6 }}>

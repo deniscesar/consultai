@@ -20,6 +20,7 @@ npm run dev       # http://localhost:5173
 | Tela            | O que faz                                                                                   |
 |-----------------|---------------------------------------------------------------------------------------------|
 | Login           | Usuário e senha do painel (definidos no `.env` do api-gateway)                              |
+| Agenda (início) | Calendário da profissional (semana ou mês) com as consultas do Simples Dental por situação e os bloqueios da agenda. Abre na primeira profissional em ordem alfabética |
 | Confirmações    | Próximo envio automático (seg–sex, para o próximo dia útil), prévia, "Enviar agora" e o relatório do último envio |
 | WhatsApp        | Status da conexão, QR code para conectar, desconectar o número, testar conexão com o Simples Dental |
 | Configurações   | **Atendimento:** faixas de horário, intervalo entre horários, dias de busca, feriados locais. **Mensagens:** envio automático (liga/desliga, horário), nome da clínica, intervalo entre envios, todos os textos, com prévia estilo WhatsApp |

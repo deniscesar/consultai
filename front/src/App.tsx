@@ -1,11 +1,12 @@
-import { Navigate, Route, Routes } from 'react-router-dom'
+import { Navigate, Route, Routes, useSearchParams } from 'react-router-dom'
 import { useAuth } from './auth'
 import { Layout } from './components/Layout'
 import { Spinner } from './components/ui'
+import { CalendarPage } from './pages/CalendarPage'
 import { ConfirmationsPage } from './pages/ConfirmationsPage'
 import { LoginPage } from './pages/LoginPage'
 import { LogsPage } from './pages/LogsPage'
-import { SettingsPage } from './pages/SettingsPage'
+import { ClinicHoursSettingsPage, MessagesSettingsPage, SchedulingSettingsPage } from './pages/SettingsPage'
 import { WhatsAppPage } from './pages/WhatsAppPage'
 
 export default function App() {
@@ -23,12 +24,22 @@ export default function App() {
   return (
     <Routes>
       <Route element={<Layout />}>
+        <Route path="/agenda" element={<CalendarPage />} />
         <Route path="/confirmacoes" element={<ConfirmationsPage />} />
         <Route path="/whatsapp" element={<WhatsAppPage />} />
-        <Route path="/configuracoes" element={<SettingsPage />} />
+        <Route path="/configuracoes" element={<SettingsRedirect />} />
+        <Route path="/configuracoes/atendimento" element={<ClinicHoursSettingsPage />} />
+        <Route path="/configuracoes/profissionais" element={<SchedulingSettingsPage />} />
+        <Route path="/configuracoes/mensagens" element={<MessagesSettingsPage />} />
         <Route path="/logs" element={<LogsPage />} />
-        <Route path="*" element={<Navigate to="/confirmacoes" replace />} />
+        <Route path="*" element={<Navigate to="/agenda" replace />} />
       </Route>
     </Routes>
   )
+}
+
+/** /configuracoes (e o antigo ?aba=mensagens) -> subpágina */
+function SettingsRedirect() {
+  const [params] = useSearchParams()
+  return <Navigate to={params.get('aba') === 'mensagens' ? '/configuracoes/mensagens' : '/configuracoes/atendimento'} replace />
 }

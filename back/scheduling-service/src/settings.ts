@@ -32,6 +32,14 @@ export const schedulingSettingsSchema = z.object({
         id: z.number().int().positive(),
         name: z.string().trim().min(1).max(80),
         active: z.boolean(),
+        /** Envio automático das confirmações desta profissional (seg–sex, para o próximo dia útil) */
+        autoConfirmation: z
+          .object({
+            enabled: z.boolean(),
+            /** HH:MM no fuso da clínica */
+            time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Use HH:MM'),
+          })
+          .default({ enabled: false, time: '08:00' }),
       }),
     )
     .max(50)

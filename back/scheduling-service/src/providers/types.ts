@@ -61,6 +61,8 @@ export interface BusyInterval {
   sourceId: string
   /** Bloqueia o dia inteiro (no fuso da clínica) */
   allDay?: boolean
+  /** Descrição do compromisso (ex.: "Recesso", "Curso") */
+  description?: string
 }
 
 export class NotImplementedError extends Error {

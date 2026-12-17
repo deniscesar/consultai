@@ -123,27 +123,28 @@ Senhas, tokens e chaves são omitidos dos logs.
 
 ## Envio automático das confirmações
 
-De **segunda a sexta**, no horário configurado (padrão **08:00**, fuso `TIMEZONE`), o serviço envia a confirmação
-das consultas do **próximo dia útil**: segunda → terça, …, quinta → sexta, **sexta → segunda**
-(feriados são pulados, usando o calendário do scheduling-service).
+Configurado **por profissional** (painel → Configurações → Profissionais: ligado/desligado e horário;
+fica nas configurações do scheduling-service). De **segunda a sexta**, no horário de cada profissional (fuso
+`TIMEZONE`), o serviço envia a confirmação das consultas do **próximo dia útil** dela: segunda → terça, …,
+**sexta → segunda** (feriados são pulados).
 
-- Só recebem consultas com **status 0 (Agendada)** no Simples Dental e com celular cadastrado. Qualquer outro status (1 Confirmada, 5/6 Cancelada, etc.) é pulado.
-- **Sem duplicatas:** cada envio fica registrado em `data/confirmations.json` (consulta + horário). Se a consulta
-  for remarcada para outro horário, ela pode receber de novo.
-- **Serviço fora do ar às 8h:** ao subir no mesmo dia (até 6h depois), faz o envio atrasado.
-- **Falhas** (WhatsApp desconectado, Simples Dental fora): até 3 tentativas no dia, com 10 min entre elas — limite
-  para não bloquear o login no Simples Dental. Depois disso, use "Enviar agora" no painel.
-- Liga/desliga e horário: painel → Configurações → Mensagens (`autoConfirmation` em `/settings`).
+- O agendador confere a cada 30 s (e relê a configuração); profissionais com o mesmo horário saem num só envio.
+- Só profissionais **ativas** e com o envio ligado; só consultas **status 0 (Agendada)** com celular.
+- **Sem duplicatas:** cada envio fica em `data/confirmations.json` (consulta + horário).
+- **Serviço fora do ar no horário:** ao subir no mesmo dia (até 6 h depois), faz o envio atrasado.
+- **Ligado (ou horário alterado) depois do horário de hoje:** começa no próximo dia útil — não dispara na hora.
+- **Falhas** (WhatsApp desconectado, Simples Dental fora): até 3 tentativas por dia, 10 min entre elas. Depois,
+  use "Enviar agora" no painel.
 
 | Método | Rota                    | Descrição                                                              |
 |--------|-------------------------|------------------------------------------------------------------------|
-| GET    | `/confirmations/status` | Ligado/desligado, próximo envio, relatório do último envio            |
+| GET    | `/confirmations/status` | Por profissional: ligado, horário, próximo envio; e o último relatório |
 | POST   | `/confirmations/run`    | Envia agora. `{ "dryRun": true }` só mostra o que seria enviado        |
 
 ## Fila de envio
 
 - **Pedidos de confirmação** (envio em massa): no mínimo **60 s** entre um e outro (`sendIntervalSeconds`, 60–600,
-  painel → Configurações → Mensagens; padrão inicial vem de `WA_SEND_INTERVAL_MS`).
+  painel → Configurações → Mensagens do WhatsApp; padrão inicial vem de `WA_SEND_INTERVAL_MS`).
 - **Respostas ao paciente** (confirmado, opções de horário, remarcado…): passam na frente, com 1,5 s de respiro.
 - `POST /confirmations/run` sem `dryRun` responde **202** na hora e envia em segundo plano; o progresso fica em
   `GET /confirmations/status` (`progress`).

@@ -159,6 +159,14 @@ export function buildServer(deps: Deps) {
       return whatsapp.call('POST', '/confirmations/run', body)
     })
 
+    // --- Agenda da profissional (consultas e bloqueios)
+    api.get('/api/calendar', { logLevel: 'warn' }, async (req) => {
+      const q = z
+        .object({ from: z.string().max(40), to: z.string().max(40), professionalId: z.string().regex(/^\d+$/) })
+        .parse(req.query)
+      return scheduling.call('GET', `/calendar?${new URLSearchParams(q)}`)
+    })
+
     // --- Simples Dental (teste de conexão)
     api.get('/api/scheduling/session', async () => scheduling.call('GET', '/simples-dental/session'))
 

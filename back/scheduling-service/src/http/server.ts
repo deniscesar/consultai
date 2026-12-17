@@ -26,6 +26,15 @@ const rangeSchema = z.object({
   to: z.iso.datetime({ offset: true }).transform((v) => new Date(v)),
 })
 const idSchema = z.object({ id: z.string().min(1) })
+const calendarSchema = z
+  .object({
+    from: z.iso.datetime({ offset: true }).transform((v) => new Date(v)),
+    to: z.iso.datetime({ offset: true }).transform((v) => new Date(v)),
+    professionalId: z.string().regex(/^\d+$/, 'professionalId numérico'),
+  })
+  .refine((q) => q.to > q.from && q.to.getTime() - q.from.getTime() <= 62 * 86_400_000, {
+    message: 'Período inválido (máximo de 62 dias)',
+  })
 const cancelSchema = z.object({ reason: z.string().max(500).optional() }).optional()
 const slotsQuerySchema = z.object({
   after: z.iso
@@ -127,6 +136,29 @@ export function buildServer(deps: {
     api.get('/appointments', async (req) => {
       const { from, to } = rangeSchema.parse(req.query)
       return provider.listAppointments(from, to)
+    })
+
+    /** Agenda de uma profissional: consultas (inclusive canceladas) e bloqueios da agenda */
+    api.get('/calendar', async (req) => {
+      const { from, to, professionalId } = calendarSchema.parse(req.query)
+      const [appointments, busy] = await Promise.all([
+        provider.listAppointments(from, to, { professionalIds: [professionalId] }),
+        provider.listBusy(professionalId, from, to),
+      ])
+      return {
+        appointments: appointments.map((a) => ({
+          id: a.id,
+          patientName: a.patient.name,
+          start: a.start,
+          end: a.end,
+          status: a.status,
+          sourceStatus: a.sourceStatus,
+          room: a.room,
+        })),
+        blocks: busy
+          .filter((b) => b.kind === 'commitment')
+          .map((b) => ({ id: b.sourceId, start: b.start, end: b.end, allDay: b.allDay ?? false, description: b.description ?? null })),
+      }
     })
 
     api.get('/appointments/:id', async (req, reply) => {

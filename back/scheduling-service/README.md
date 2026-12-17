@@ -71,7 +71,7 @@ A consulta remarcada fica **confirmada** (`status: 1`), já que o próprio pacie
 | Remarcar          | `PUT /consultas/:id` com a consulta completa (de `GET /consultas/:id`, sem `@id`, profissional/cadeira só com id), nova `data` e `status: 1` |
 
 Na listagem, `data` é o início (UTC), `tempoEstimado` a duração em minutos e `status` um código numérico
-(`0` = agendada, `1` = confirmada, `5` = cancelada pelo profissional, `6` = cancelada pelo paciente). Ela **não traz telefone nem id do paciente**.
+(`0` = agendada, `1` = confirmada, `2` = em atendimento, `3` = finalizada, `4` = paciente aguardando, `5` = cancelada pelo profissional, `6` = cancelada pelo paciente, `7` = falta). Ela **não traz telefone nem id do paciente**.
 
 No detalhe:
 - **Celular:** `paciente.celular` + `paciente.ddi` → `5535997…` (formato aceito pelo whatsapp-service).
@@ -135,9 +135,15 @@ Senhas, tokens e chaves são omitidos dos logs.
 ## Profissionais
 
 A agenda lida no Simples Dental (filtro `idsProfissional`) vem de `professionals` nas configurações
-(painel → Configurações → Atendimento → Profissionais): `[{ id, name, active }]`.
+(painel → Configurações → Profissionais): `[{ id, name, active }]`.
 
 - Só as **ativas** entram na busca (envio de confirmações).
 - Nenhuma ativa = nenhuma consulta é buscada.
 - Lista vazia = agenda da profissional do usuário que faz login. `SIMPLES_DENTAL_PROFESSIONAL_IDS` no `.env` só
   preenche a lista inicial, enquanto não há `data/settings.json`.
+
+## Agenda
+
+`GET /calendar?from=ISO&to=ISO&professionalId=123` — consultas da profissional no período (inclusive canceladas:
+`id`, `patientName`, `start`, `end`, `status`, `sourceStatus`, `room`) e bloqueios da agenda (`blocks`: compromissos
+com `disponivelAtendimento: false`). Período máximo de 62 dias. Usado pela tela Agenda do painel.

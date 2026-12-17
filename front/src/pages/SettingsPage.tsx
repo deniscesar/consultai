@@ -1,29 +1,50 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
-import { ApiError, api, type Professional, type SchedulingSettings, type SettingsResponse, type WhatsAppSettings } from '../api'
+import {
+  ApiError,
+  api,
+  type Professional,
+  type SchedulingSettings,
+  type SettingsResponse,
+  type WhatsAppSettings,
+} from '../api'
 import { Alert, Card, ErrorAlert, Field, PageHeader, Spinner, errorMessage } from '../components/ui'
 
-type Tab = 'atendimento' | 'mensagens'
-
-export function SettingsPage() {
-  const [params] = useSearchParams()
-  const [tab, setTab] = useState<Tab>(params.get('aba') === 'mensagens' ? 'mensagens' : 'atendimento')
+/** Configurações → Atendimento */
+export function ClinicHoursSettingsPage() {
   return (
     <div>
       <PageHeader
-        title="Configurações"
-        description="As alterações valem imediatamente, sem reiniciar os serviços."
+        title="Atendimento"
+        description="Horário de atendimento e feriados da clínica. As alterações valem imediatamente."
       />
-      <div className="tabs" role="tablist">
-        <button role="tab" className={tab === 'atendimento' ? 'active' : ''} onClick={() => setTab('atendimento')}>
-          Atendimento e remarcação
-        </button>
-        <button role="tab" className={tab === 'mensagens' ? 'active' : ''} onClick={() => setTab('mensagens')}>
-          Mensagens do WhatsApp
-        </button>
-      </div>
-      {tab === 'atendimento' ? <SchedulingSettingsForm /> : <MessagesSettingsForm />}
+      <SchedulingSettingsForm section="atendimento" />
+    </div>
+  )
+}
+
+/** Configurações → Profissionais */
+export function SchedulingSettingsPage() {
+  return (
+    <div>
+      <PageHeader
+        title="Profissionais"
+        description="Profissionais, envio automático das confirmações e opções de remarcação. As alterações valem imediatamente."
+      />
+      <SchedulingSettingsForm section="remarcacoes" />
+    </div>
+  )
+}
+
+/** Configurações → Mensagens do WhatsApp */
+export function MessagesSettingsPage() {
+  return (
+    <div>
+      <PageHeader
+        title="Mensagens do WhatsApp"
+        description="Textos enviados aos pacientes, nome da clínica e intervalo entre envios. As alterações valem imediatamente."
+      />
+      <MessagesSettingsForm />
     </div>
   )
 }
@@ -133,7 +154,8 @@ function formatHoliday(h: string): string {
 
 function professionalsProblem(list: Professional[]): string | null {
   if (list.some((p) => !p.name.trim())) return 'Informe o nome de todas as profissionais.'
-  if (list.some((p) => !Number.isInteger(p.id) || p.id <= 0)) return 'Informe um ID válido (número) para todas as profissionais.'
+  if (list.some((p) => !Number.isInteger(p.id) || p.id <= 0))
+    return 'Informe um ID válido (número) para todas as profissionais.'
   if (new Set(list.map((p) => p.id)).size !== list.length) return 'Há profissionais com o mesmo ID.'
   return null
 }
@@ -156,8 +178,9 @@ function ProfessionalsCard({
     <Card title="Profissionais">
       <div className="stack">
         <p className="muted small">
-          Agendas lidas no Simples Dental para enviar confirmações. Só as <strong>ativas</strong> entram na busca. O ID é
-          o número da profissional no Simples Dental.
+          Agendas lidas no Simples Dental. O ID é o número da profissional no Simples Dental. O{' '}
+          <strong>envio automático</strong> manda, de segunda a sexta no horário escolhido, as confirmações das
+          consultas do próximo dia útil (na sexta, as de segunda) — só para profissionais ativas.
         </p>
         {list.length > 0 && (
           <table className="logs-table">
@@ -165,7 +188,8 @@ function ProfessionalsCard({
               <tr>
                 <th style={{ width: 80 }}>Ativa</th>
                 <th>Nome</th>
-                <th style={{ width: 150 }}>ID</th>
+                <th style={{ width: 130 }}>ID</th>
+                <th style={{ width: 230 }}>Envio automático</th>
                 <th style={{ width: 100 }} />
               </tr>
             </thead>
@@ -196,11 +220,56 @@ function ProfessionalsCard({
                       inputMode="numeric"
                       value={p.id || ''}
                       placeholder="Ex.: 123456"
-                      onChange={(e) => update(i, { id: Number(e.target.value.replace(/\D/g, '')) || 0 })}
+                      onChange={(e) =>
+                        update(i, {
+                          id: Number(e.target.value.replace(/\D/g, '')) || 0,
+                        })
+                      }
                     />
                   </td>
                   <td>
-                    <button className="btn btn-sm" type="button" onClick={() => onChange(list.filter((_, j) => j !== i))}>
+                    <div className="row" style={{ gap: 8, flexWrap: 'nowrap' }}>
+                      <label className="row small" style={{ gap: 6, flexWrap: 'nowrap' }}>
+                        <input
+                          type="checkbox"
+                          checked={p.autoConfirmation.enabled}
+                          disabled={!p.active}
+                          aria-label={`Envio automático de ${p.name}`}
+                          onChange={(e) =>
+                            update(i, {
+                              autoConfirmation: {
+                                ...p.autoConfirmation,
+                                enabled: e.target.checked,
+                              },
+                            })
+                          }
+                        />
+                        {p.autoConfirmation.enabled && p.active ? 'Ligado às' : 'Desligado'}
+                      </label>
+                      <input
+                        type="time"
+                        className="input input-sm"
+                        style={{ width: 110 }}
+                        value={p.autoConfirmation.time}
+                        disabled={!p.active || !p.autoConfirmation.enabled}
+                        aria-label={`Horário do envio de ${p.name}`}
+                        onChange={(e) =>
+                          update(i, {
+                            autoConfirmation: {
+                              ...p.autoConfirmation,
+                              time: e.target.value,
+                            },
+                          })
+                        }
+                      />
+                    </div>
+                  </td>
+                  <td>
+                    <button
+                      className="btn btn-sm"
+                      type="button"
+                      onClick={() => onChange(list.filter((_, j) => j !== i))}
+                    >
                       Remover
                     </button>
                   </td>
@@ -213,13 +282,25 @@ function ProfessionalsCard({
           <button
             className="btn btn-sm"
             type="button"
-            onClick={() => onChange([...list, { id: 0, name: '', active: true }])}
+            onClick={() =>
+              onChange([
+                ...list,
+                {
+                  id: 0,
+                  name: '',
+                  active: true,
+                  autoConfirmation: { enabled: false, time: '08:00' },
+                },
+              ])
+            }
           >
             + Adicionar profissional
           </button>
         </div>
         {list.length === 0 && (
-          <Alert tone="info">Nenhuma cadastrada: é usada a agenda da profissional do usuário que faz login no Simples Dental.</Alert>
+          <Alert tone="info">
+            Nenhuma cadastrada: é usada a agenda da profissional do usuário que faz login no Simples Dental.
+          </Alert>
         )}
         {list.length > 0 && activeCount === 0 && (
           <Alert tone="warn">Nenhuma profissional ativa: nenhuma confirmação será enviada.</Alert>
@@ -230,7 +311,15 @@ function ProfessionalsCard({
   )
 }
 
-function SchedulingSettingsForm() {
+/** Campos de cada tela: "Restaurar padrões" só mexe nos campos da tela aberta */
+const SECTION_FIELDS = {
+  atendimento: ['workHours', 'extraHolidays'],
+  remarcacoes: ['slotStepMinutes', 'searchDays'],
+} as const satisfies Record<string, readonly (keyof SchedulingSettings)[]>
+
+type SchedulingSection = keyof typeof SECTION_FIELDS
+
+function SchedulingSettingsForm({ section }: { section: SchedulingSection }) {
   const { query, save } = useSettings<SchedulingSettings>('scheduling')
   // null = sem edição: mostra o que está salvo
   const [draft, setForm] = useState<SchedulingSettings | null>(null)
@@ -245,164 +334,186 @@ function SchedulingSettingsForm() {
   if (!form || !query.data) return <Spinner />
 
   const dirty = JSON.stringify(form) !== JSON.stringify(query.data.settings)
-  const setRanges = (rs: Range[]) => setForm({ ...form, workHours: rs.map((r) => `${r.from}-${r.to}`).join(',') })
+  const setRanges = (rs: Range[]) =>
+    setForm({
+      ...form,
+      workHours: rs.map((r) => `${r.from}-${r.to}`).join(','),
+    })
 
   function addHoliday() {
     if (!form || !newDate) return
     const value = yearly ? newDate.slice(5) : newDate
     if (!form.extraHolidays.includes(value)) {
-      setForm({ ...form, extraHolidays: [...form.extraHolidays, value].sort() })
+      setForm({
+        ...form,
+        extraHolidays: [...form.extraHolidays, value].sort(),
+      })
     }
     setNewDate('')
   }
 
   return (
     <div className="stack">
-      <ProfessionalsCard
-        list={form.professionals}
-        onChange={(professionals) => setForm({ ...form, professionals })}
-        serverError={fieldError(save.error, 'professionals')}
-      />
-      <div className="grid-2">
-        <Card title="Horário de atendimento">
-          <div className="stack">
-            <p className="muted small">
-              De segunda a sexta. Os horários oferecidos para remarcar ficam dentro destas faixas, sem conflitar com
-              consultas e compromissos da agenda.
-            </p>
-            <div className="ranges">
-              {ranges.map((r, i) => (
-                <div className="row" key={i}>
-                  <input
-                    type="time"
-                    className="input input-sm"
-                    value={r.from}
-                    aria-label="Início"
-                    onChange={(e) => setRanges(ranges.map((x, j) => (j === i ? { ...x, from: e.target.value } : x)))}
-                  />
-                  <span className="muted">até</span>
-                  <input
-                    type="time"
-                    className="input input-sm"
-                    value={r.to}
-                    aria-label="Fim"
-                    onChange={(e) => setRanges(ranges.map((x, j) => (j === i ? { ...x, to: e.target.value } : x)))}
-                  />
-                  {ranges.length > 1 && (
-                    <button className="btn btn-sm" type="button" onClick={() => setRanges(ranges.filter((_, j) => j !== i))}>
-                      Remover
-                    </button>
-                  )}
-                </div>
-              ))}
-            </div>
-            <div>
-              <button
-                className="btn btn-sm"
-                type="button"
-                onClick={() => setRanges([...ranges, { from: '13:00', to: '18:00' }])}
-              >
-                + Adicionar faixa
-              </button>
-            </div>
-            {(problem || fieldError(save.error, 'workHours')) && (
-              <Alert tone="danger">{problem ?? fieldError(save.error, 'workHours')}</Alert>
-            )}
-          </div>
-        </Card>
-
-        <Card title="Opções de remarcação">
-          <div className="stack">
-            <Field
-              label="Intervalo entre horários"
-              htmlFor="step"
-              hint="De quanto em quanto tempo os horários podem começar (ex.: 08:00, 08:30, 09:00…)."
-              error={fieldError(save.error, 'slotStepMinutes')}
-            >
-              <select
-                id="step"
-                className="input"
-                value={form.slotStepMinutes}
-                onChange={(e) => setForm({ ...form, slotStepMinutes: Number(e.target.value) })}
-              >
-                {[10, 15, 20, 30, 45, 60].map((m) => (
-                  <option key={m} value={m}>
-                    {m} minutos
-                  </option>
+      {section === 'atendimento' ? (
+        <div className="grid-2">
+          <Card title="Horário de atendimento">
+            <div className="stack">
+              <p className="muted small">
+                De segunda a sexta. Os horários oferecidos para remarcar ficam dentro destas faixas, sem conflitar com
+                consultas e compromissos da agenda.
+              </p>
+              <div className="ranges">
+                {ranges.map((r, i) => (
+                  <div className="row" key={i}>
+                    <input
+                      type="time"
+                      className="input input-sm"
+                      value={r.from}
+                      aria-label="Início"
+                      onChange={(e) => setRanges(ranges.map((x, j) => (j === i ? { ...x, from: e.target.value } : x)))}
+                    />
+                    <span className="muted">até</span>
+                    <input
+                      type="time"
+                      className="input input-sm"
+                      value={r.to}
+                      aria-label="Fim"
+                      onChange={(e) => setRanges(ranges.map((x, j) => (j === i ? { ...x, to: e.target.value } : x)))}
+                    />
+                    {ranges.length > 1 && (
+                      <button
+                        className="btn btn-sm"
+                        type="button"
+                        onClick={() => setRanges(ranges.filter((_, j) => j !== i))}
+                      >
+                        Remover
+                      </button>
+                    )}
+                  </div>
                 ))}
-              </select>
-            </Field>
-            <Field
-              label="Procurar horários nos próximos"
-              htmlFor="days"
-              hint="Quantos dias à frente o sistema procura horários livres."
-              error={fieldError(save.error, 'searchDays')}
-            >
+              </div>
+              <div>
+                <button
+                  className="btn btn-sm"
+                  type="button"
+                  onClick={() => setRanges([...ranges, { from: '13:00', to: '18:00' }])}
+                >
+                  + Adicionar faixa
+                </button>
+              </div>
+              {(problem || fieldError(save.error, 'workHours')) && (
+                <Alert tone="danger">{problem ?? fieldError(save.error, 'workHours')}</Alert>
+              )}
+            </div>
+          </Card>
+
+          <Card title="Feriados e recessos">
+            <div className="stack">
+              <p className="muted small">
+                Feriados nacionais, Carnaval, Sexta-feira Santa e Corpus Christi já são considerados. Adicione aqui os
+                feriados municipais e os dias em que a clínica não atende.
+              </p>
               <div className="row">
                 <input
-                  id="days"
-                  type="number"
-                  min={1}
-                  max={120}
+                  type="date"
                   className="input input-sm"
-                  style={{ width: 90 }}
-                  value={form.searchDays}
-                  onChange={(e) => setForm({ ...form, searchDays: Number(e.target.value) })}
+                  value={newDate}
+                  onChange={(e) => setNewDate(e.target.value)}
+                  aria-label="Data do feriado"
                 />
-                <span className="muted">dias</span>
+                <label className="row small" style={{ gap: 6 }}>
+                  <input type="checkbox" checked={yearly} onChange={(e) => setYearly(e.target.checked)} />
+                  Repete todo ano
+                </label>
+                <button className="btn btn-sm" type="button" onClick={addHoliday} disabled={!newDate}>
+                  Adicionar
+                </button>
               </div>
-            </Field>
-          </div>
-        </Card>
-      </div>
-
-      <Card title="Feriados e recessos">
-        <div className="stack">
-          <p className="muted small">
-            Feriados nacionais, Carnaval, Sexta-feira Santa e Corpus Christi já são considerados. Adicione aqui os
-            feriados municipais e os dias em que a clínica não atende.
-          </p>
-          <div className="row">
-            <input
-              type="date"
-              className="input input-sm"
-              value={newDate}
-              onChange={(e) => setNewDate(e.target.value)}
-              aria-label="Data do feriado"
-            />
-            <label className="row small" style={{ gap: 6 }}>
-              <input type="checkbox" checked={yearly} onChange={(e) => setYearly(e.target.checked)} />
-              Repete todo ano
-            </label>
-            <button className="btn btn-sm" type="button" onClick={addHoliday} disabled={!newDate}>
-              Adicionar
-            </button>
-          </div>
-          {form.extraHolidays.length > 0 ? (
-            <div className="chips">
-              {form.extraHolidays.map((h) => (
-                <span className="chip" key={h}>
-                  {formatHoliday(h)}
-                  <button
-                    type="button"
-                    aria-label={`Remover ${formatHoliday(h)}`}
-                    onClick={() => setForm({ ...form, extraHolidays: form.extraHolidays.filter((x) => x !== h) })}
-                  >
-                    ×
-                  </button>
-                </span>
-              ))}
+              {form.extraHolidays.length > 0 ? (
+                <div className="chips">
+                  {form.extraHolidays.map((h) => (
+                    <span className="chip" key={h}>
+                      {formatHoliday(h)}
+                      <button
+                        type="button"
+                        aria-label={`Remover ${formatHoliday(h)}`}
+                        onClick={() =>
+                          setForm({
+                            ...form,
+                            extraHolidays: form.extraHolidays.filter((x) => x !== h),
+                          })
+                        }
+                      >
+                        ×
+                      </button>
+                    </span>
+                  ))}
+                </div>
+              ) : (
+                <p className="small muted">Nenhum feriado extra cadastrado.</p>
+              )}
+              {fieldError(save.error, 'extraHolidays') && (
+                <Alert tone="danger">{fieldError(save.error, 'extraHolidays')}</Alert>
+              )}
             </div>
-          ) : (
-            <p className="small muted">Nenhum feriado extra cadastrado.</p>
-          )}
-          {fieldError(save.error, 'extraHolidays') && <Alert tone="danger">{fieldError(save.error, 'extraHolidays')}</Alert>}
+          </Card>
         </div>
-      </Card>
+      ) : (
+        <>
+          <ProfessionalsCard
+            list={form.professionals}
+            onChange={(professionals) => setForm({ ...form, professionals })}
+            serverError={fieldError(save.error, 'professionals')}
+          />
+          <Card title="Opções de remarcação">
+            <div className="stack">
+              <Field
+                label="Intervalo entre horários"
+                htmlFor="step"
+                hint="De quanto em quanto tempo os horários podem começar (ex.: 08:00, 08:30, 09:00…)."
+                error={fieldError(save.error, 'slotStepMinutes')}
+              >
+                <select
+                  id="step"
+                  className="input"
+                  value={form.slotStepMinutes}
+                  onChange={(e) => setForm({ ...form, slotStepMinutes: Number(e.target.value) })}
+                >
+                  {[10, 15, 20, 30, 45, 60].map((m) => (
+                    <option key={m} value={m}>
+                      {m} minutos
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              <Field
+                label="Procurar horários nos próximos"
+                htmlFor="days"
+                hint="Quantos dias à frente o sistema procura horários livres."
+                error={fieldError(save.error, 'searchDays')}
+              >
+                <div className="row">
+                  <input
+                    id="days"
+                    type="number"
+                    min={1}
+                    max={120}
+                    className="input input-sm"
+                    style={{ width: 90 }}
+                    value={form.searchDays}
+                    onChange={(e) => setForm({ ...form, searchDays: Number(e.target.value) })}
+                  />
+                  <span className="muted">dias</span>
+                </div>
+              </Field>
+            </div>
+          </Card>
+        </>
+      )}
 
       <SaveBar
         dirty={dirty}
-        blocked={!!problem || !!professionalsProblem(form.professionals)}
+        blocked={section === 'atendimento' ? !!problem : !!professionalsProblem(form.professionals)}
         saving={save.isPending}
         saved={save.isSuccess}
         error={save.error}
@@ -411,7 +522,12 @@ function SchedulingSettingsForm() {
           save.reset()
           setForm(null)
         }}
-        onDefaults={() => setForm(query.data.defaults)}
+        onDefaults={() => {
+          const defaults = query.data.defaults
+          const next = { ...form }
+          for (const k of SECTION_FIELDS[section]) Object.assign(next, { [k]: defaults[k] })
+          setForm(next)
+        }}
       />
     </div>
   )
@@ -421,15 +537,28 @@ function SchedulingSettingsForm() {
 
 type MessageKey = keyof WhatsAppSettings['messages']
 
-const MESSAGE_FIELDS: { key: MessageKey; label: string; hint: string; rows?: number }[] = [
+const MESSAGE_FIELDS: {
+  key: MessageKey
+  label: string
+  hint: string
+  rows?: number
+}[] = [
   {
     key: 'confirmation',
     label: 'Pedido de confirmação',
     hint: 'Enviado com os botões Confirmar, Reagendar e Cancelar. Variáveis: {nome}, {profissional}, {clinica}, {data}.',
     rows: 8,
   },
-  { key: 'confirmed', label: 'Após confirmar', hint: 'Resposta quando o paciente confirma.' },
-  { key: 'cancelled', label: 'Após cancelar', hint: 'Resposta quando o paciente cancela.' },
+  {
+    key: 'confirmed',
+    label: 'Após confirmar',
+    hint: 'Resposta quando o paciente confirma.',
+  },
+  {
+    key: 'cancelled',
+    label: 'Após cancelar',
+    hint: 'Resposta quando o paciente cancela.',
+  },
   {
     key: 'rescheduleOptions',
     label: 'Opções de horário',
@@ -440,14 +569,26 @@ const MESSAGE_FIELDS: { key: MessageKey; label: string; hint: string; rows?: num
     label: 'Consulta remarcada',
     hint: 'Resposta após escolher o novo horário. Variável: {data}.',
   },
-  { key: 'noSlots', label: 'Sem horários livres', hint: 'Quando não há horários disponíveis no período de busca.' },
-  { key: 'slotTaken', label: 'Horário ocupado', hint: 'Quando o horário escolhido foi ocupado nesse meio tempo.' },
+  {
+    key: 'noSlots',
+    label: 'Sem horários livres',
+    hint: 'Quando não há horários disponíveis no período de busca.',
+  },
+  {
+    key: 'slotTaken',
+    label: 'Horário ocupado',
+    hint: 'Quando o horário escolhido foi ocupado nesse meio tempo.',
+  },
   {
     key: 'appointmentCancelled',
     label: 'Consulta já cancelada',
     hint: 'Quando o paciente tenta remarcar uma consulta que já foi cancelada.',
   },
-  { key: 'failure', label: 'Falha no sistema', hint: 'Quando o Simples Dental não responde e a resposta não é registrada.' },
+  {
+    key: 'failure',
+    label: 'Falha no sistema',
+    hint: 'Quando o Simples Dental não responde e a resposta não é registrada.',
+  },
   {
     key: 'rescheduleManual',
     label: 'Remarcação manual',
@@ -483,6 +624,51 @@ function sampleDate(): string {
   return `${weekday.charAt(0).toUpperCase()}${weekday.slice(1)}, ${d.toLocaleDateString('pt-BR')} às 14:30`
 }
 
+/** Horários de exemplo para os botões da prévia ("Ter 05/01 às 09:00") */
+function sampleSlots(): string[] {
+  const d = new Date()
+  d.setDate(d.getDate() + 1)
+  while (d.getDay() === 0 || d.getDay() === 6) d.setDate(d.getDate() + 1)
+  const wd = d.toLocaleDateString('pt-BR', { weekday: 'short' }).replace('.', '')
+  const day = `${wd.charAt(0).toUpperCase()}${wd.slice(1)} ${d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })}`
+  return ['09:00', '10:30', '15:00'].map((h) => `${day} às ${h}`)
+}
+
+/** Prévia da mensagem como o paciente recebe (botões e rodapé conforme o tipo) */
+function MessagePreview({
+  messageKey,
+  text,
+  clinicName,
+}: {
+  messageKey: MessageKey
+  text: string
+  clinicName: string
+}) {
+  const vars = { nome: 'Maria', profissional: 'Dra. Ana Souza', clinica: clinicName, data: sampleDate() }
+  const body = renderTemplate(text, vars)
+  const extra: { footer?: string; buttons?: string[] } =
+    messageKey === 'confirmation'
+      ? { footer: clinicName, buttons: ['✅ Confirmar', '🔄 Reagendar', '❌ Cancelar'] }
+      : messageKey === 'rescheduleOptions'
+        ? { footer: 'Nenhum serve? Responda OUTROS', buttons: sampleSlots() }
+        : {}
+  return (
+    <div className="wa-preview">
+      <div className="wa-bubble">
+        {body.trim() ? <WhatsAppText text={body} /> : <span className="muted">(mensagem vazia)</span>}
+        {extra.footer && <div className="wa-footer">{extra.footer}</div>}
+      </div>
+      {extra.buttons && (
+        <div className="wa-buttons">
+          {extra.buttons.map((b) => (
+            <span key={b}>{b}</span>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
 function MessagesSettingsForm() {
   const { query, save } = useSettings<WhatsAppSettings>('whatsapp')
   // null = sem edição: mostra o que está salvo
@@ -494,139 +680,96 @@ function MessagesSettingsForm() {
 
   const defaults = query.data.defaults
   const dirty = JSON.stringify(form) !== JSON.stringify(query.data.settings)
-  const setMessage = (key: MessageKey, value: string) => setForm({ ...form, messages: { ...form.messages, [key]: value } })
-  const preview = renderTemplate(form.messages.confirmation, {
-    nome: 'Maria',
-    profissional: 'Dra. Ana Souza',
-    clinica: form.clinicName,
-    data: sampleDate(),
-  })
+  const setMessage = (key: MessageKey, value: string) =>
+    setForm({ ...form, messages: { ...form.messages, [key]: value } })
 
   return (
     <div className="stack">
-      <div className="grid-2">
-        <Card title="Geral">
-          <div className="stack">
-            <Field
-              label="Nome da clínica"
-              htmlFor="clinic"
-              hint="Aparece no rodapé das mensagens e na variável {clinica}."
-              error={fieldError(save.error, 'clinicName')}
-            >
+      <Card title="Geral">
+        <div className="stack">
+          <Field
+            label="Nome da clínica"
+            htmlFor="clinic"
+            hint="Aparece no rodapé das mensagens e na variável {clinica}."
+            error={fieldError(save.error, 'clinicName')}
+          >
+            <input
+              id="clinic"
+              className="input"
+              value={form.clinicName}
+              maxLength={60}
+              onChange={(e) => setForm({ ...form, clinicName: e.target.value })}
+            />
+          </Field>
+          <Field
+            label="Intervalo entre envios"
+            htmlFor="interval"
+            hint="Tempo entre um pedido de confirmação e outro (mínimo 60s), para reduzir o risco de bloqueio do número. As respostas aos pacientes não esperam."
+            error={fieldError(save.error, 'sendIntervalSeconds')}
+          >
+            <div className="row">
               <input
-                id="clinic"
-                className="input"
-                value={form.clinicName}
-                maxLength={60}
-                onChange={(e) => setForm({ ...form, clinicName: e.target.value })}
-              />
-            </Field>
-            <Field
-              label="Intervalo entre envios"
-              htmlFor="interval"
-              hint="Tempo entre um pedido de confirmação e outro (mínimo 60s), para reduzir o risco de bloqueio do número. As respostas aos pacientes não esperam."
-              error={fieldError(save.error, 'sendIntervalSeconds')}
-            >
-              <div className="row">
-                <input
-                  id="interval"
-                  type="number"
-                  min={60}
-                  max={600}
-                  step={10}
-                  className="input input-sm"
-                  style={{ width: 90 }}
-                  value={form.sendIntervalSeconds}
-                  onChange={(e) => setForm({ ...form, sendIntervalSeconds: Number(e.target.value) })}
-                />
-                <span className="muted">segundos</span>
-              </div>
-            </Field>
-          </div>
-        </Card>
-
-        <Card title="Envio automático das confirmações">
-          <div className="stack">
-            <label className="row">
-              <input
-                type="checkbox"
-                checked={form.autoConfirmation.enabled}
-                onChange={(e) =>
-                  setForm({ ...form, autoConfirmation: { ...form.autoConfirmation, enabled: e.target.checked } })
-                }
-              />
-              <span>
-                <strong>Enviar automaticamente</strong> de segunda a sexta
-              </span>
-            </label>
-            <Field
-              label="Horário do envio"
-              htmlFor="auto-time"
-              hint="Envia as confirmações das consultas do próximo dia útil (na sexta, as de segunda)."
-              error={fieldError(save.error, 'autoConfirmation')}
-            >
-              <input
-                id="auto-time"
-                type="time"
+                id="interval"
+                type="number"
+                min={60}
+                max={600}
+                step={10}
                 className="input input-sm"
-                style={{ width: 130 }}
-                value={form.autoConfirmation.time}
-                disabled={!form.autoConfirmation.enabled}
+                style={{ width: 90 }}
+                value={form.sendIntervalSeconds}
                 onChange={(e) =>
-                  setForm({ ...form, autoConfirmation: { ...form.autoConfirmation, time: e.target.value } })
+                  setForm({
+                    ...form,
+                    sendIntervalSeconds: Number(e.target.value),
+                  })
                 }
               />
-            </Field>
-          </div>
-        </Card>
-      </div>
-
-      <div className="grid-2">
-        <Card title="Prévia do pedido de confirmação">
-          <div className="wa-preview">
-            <div className="wa-bubble">
-              <WhatsAppText text={preview} />
-              <div className="wa-footer">{form.clinicName}</div>
+              <span className="muted">segundos</span>
             </div>
-            <div className="wa-buttons">
-              <span>✅ Confirmar</span>
-              <span>🔄 Reagendar</span>
-              <span>❌ Cancelar</span>
-            </div>
-          </div>
-          <p className="muted small" style={{ marginTop: 8 }}>
-            Exemplo com dados fictícios. Use *texto* para negrito.
-          </p>
-        </Card>
-      </div>
+          </Field>
+        </div>
+      </Card>
 
       <Card title="Textos">
-        <div className="stack">
+        <p className="muted small" style={{ marginTop: -4 }}>
+          À esquerda, como o paciente vê a mensagem (dados fictícios); à direita, o texto. Use *texto* para negrito.
+        </p>
+        <div className="msg-list">
           {MESSAGE_FIELDS.map((f) => (
-            <Field
-              key={f.key}
-              htmlFor={`msg-${f.key}`}
-              label={
-                <span className="row" style={{ justifyContent: 'space-between' }}>
-                  {f.label}
-                  {form.messages[f.key] !== defaults.messages[f.key] && (
-                    <button type="button" className="btn-link" onClick={() => setMessage(f.key, defaults.messages[f.key])}>
-                      Restaurar texto padrão
-                    </button>
-                  )}
-                </span>
-              }
-              hint={f.hint}
-              error={fieldError(save.error, 'messages')}
-            >
-              <textarea
-                id={`msg-${f.key}`}
-                className="input"
-                rows={f.rows ?? 3}
-                value={form.messages[f.key]}
-                onChange={(e) => setMessage(f.key, e.target.value)}
-              />
-            </Field>
+            <div key={f.key} className="msg-row">
+              <div className="msg-preview">
+                <MessagePreview messageKey={f.key} text={form.messages[f.key]} clinicName={form.clinicName} />
+              </div>
+              <div className="msg-edit">
+                <Field
+                  htmlFor={`msg-${f.key}`}
+                  label={
+                    <span className="row" style={{ justifyContent: 'space-between' }}>
+                      {f.label}
+                      {form.messages[f.key] !== defaults.messages[f.key] && (
+                        <button
+                          type="button"
+                          className="btn-link"
+                          onClick={() => setMessage(f.key, defaults.messages[f.key])}
+                        >
+                          Restaurar texto padrão
+                        </button>
+                      )}
+                    </span>
+                  }
+                  hint={f.hint}
+                  error={fieldError(save.error, 'messages')}
+                >
+                  <textarea
+                    id={`msg-${f.key}`}
+                    className="input"
+                    rows={f.rows ?? 4}
+                    value={form.messages[f.key]}
+                    onChange={(e) => setMessage(f.key, e.target.value)}
+                  />
+                </Field>
+              </div>
+            </div>
           ))}
         </div>
       </Card>

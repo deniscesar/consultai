@@ -147,33 +147,57 @@ export function ConfirmationsPage() {
       <ErrorAlert error={status.error} />
 
       <div className="grid-2">
-        <Card title="Envio automático" actions={<Link to="/configuracoes?aba=mensagens">Alterar</Link>}>
+        <Card title="Envio automático" actions={<Link to="/configuracoes/profissionais">Alterar</Link>}>
           {!s ? (
             <Spinner />
           ) : (
-            <div className="stack">
-              <div className="row">
-                {s.enabled ? (
-                  <Badge tone="ok" dot>
-                    Ligado — segunda a sexta às {s.time}
-                  </Badge>
-                ) : (
-                  <Badge tone="warn" dot>
-                    Desligado
-                  </Badge>
-                )}
-                {s.running && (
+            <div className="stack" style={{ gap: 12 }}>
+              {s.running && (
+                <div>
                   <Badge tone="info">
                     <Spinner /> Enviando…
                   </Badge>
-                )}
-              </div>
-              {s.enabled && s.nextRunAt && (
-                <p>
-                  Próximo envio: <strong>{formatDateTime(s.nextRunAt)}</strong>
-                </p>
+                </div>
               )}
-              {!s.enabled && (
+              {s.configError && <Alert tone="warn">{s.configError}</Alert>}
+              {s.professionals.length === 0 ? (
+                <p className="muted small">
+                  Nenhuma profissional cadastrada. Cadastre em Configurações → Atendimento.
+                </p>
+              ) : (
+                <table className="logs-table">
+                  <thead>
+                    <tr>
+                      <th>Profissional</th>
+                      <th>Envio automático</th>
+                      <th>Próximo envio</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {[...s.professionals]
+                      .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'))
+                      .map((p) => (
+                        <tr key={p.id}>
+                          <td>
+                            {p.name}
+                            {!p.active && <span className="muted small"> (desativada)</span>}
+                          </td>
+                          <td>
+                            {p.enabled ? (
+                              <Badge tone="ok" dot>
+                                Seg–sex às {p.time}
+                              </Badge>
+                            ) : (
+                              <Badge dot>Desligado</Badge>
+                            )}
+                          </td>
+                          <td className="small">{p.nextRunAt ? formatDateTime(p.nextRunAt) : '—'}</td>
+                        </tr>
+                      ))}
+                  </tbody>
+                </table>
+              )}
+              {s.professionals.length > 0 && !s.professionals.some((p) => p.enabled) && (
                 <p className="muted small">Nenhuma confirmação será enviada automaticamente até o envio ser ligado.</p>
               )}
             </div>
