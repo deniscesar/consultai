@@ -1,8 +1,42 @@
-node_modules/
+# ------------------------------------------------------------------
+# Segredos — NUNCA versionar (valem para todas as pastas do projeto)
+# ------------------------------------------------------------------
 .env
 .env.*
+*.env
 !.env.example
+
+# Dados locais dos serviços: sessão do WhatsApp, configurações, envios
+data/
+*.db
+*.db-journal
+*.sqlite
+
+# Certificados e chaves
+*.pfx
+*.p12
+*.pem
+*.key
+*.crt
+
+# ------------------------------------------------------------------
+# Dependências e builds
+# ------------------------------------------------------------------
+node_modules/
 dist/
+dist-ssr/
+*.tsbuildinfo
+
+# ------------------------------------------------------------------
+# Logs e sistema
+# ------------------------------------------------------------------
+*.log
+npm-debug.log*
+.DS_Store
+.idea/
+.vscode/*
+!.vscode/extensions.json
+
+# Python (se usado em scripts)
 __pycache__/
 .venv/
-.DS_Store
