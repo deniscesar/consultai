@@ -131,11 +131,32 @@ export function Layout() {
   })
 
   const { pathname } = useLocation()
+  // celular: menu aberto na página em que foi aberto (fecha sozinho ao navegar)
+  const [menuAt, setMenuAt] = useState<string | null>(null)
+  const menuOpen = menuAt === pathname
 
   return (
-    <div className="app">
-      <aside className="sidebar">
+    <div className={`app${menuOpen ? ' menu-open' : ''}`}>
+      <header className="topbar">
+        <button
+          type="button"
+          className="topbar-menu"
+          aria-label={menuOpen ? 'Fechar menu' : 'Abrir menu'}
+          aria-expanded={menuOpen}
+          onClick={() => setMenuAt(menuOpen ? null : pathname)}
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            {menuOpen ? <path d="M6 6l12 12M18 6L6 18" /> : <path d="M4 7h16M4 12h16M4 17h16" />}
+          </svg>
+        </button>
         <div className="brand">
+          <img src="/favicon.svg" alt="" />
+          Consultai
+        </div>
+      </header>
+      <div className="menu-backdrop" onClick={() => setMenuAt(null)} />
+      <aside className="sidebar">
+        <div className="brand sidebar-brand">
           <img src="/favicon.svg" alt="" />
           Consultai
         </div>
@@ -153,7 +174,16 @@ export function Layout() {
         </nav>
         <div className="sidebar-footer">
           <div className="stack" style={{ gap: 6 }}>
-            <span className="small" style={{ fontSize: '0.74rem', textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--text-faint)', fontWeight: 500 }}>
+            <span
+              className="small"
+              style={{
+                fontSize: '0.74rem',
+                textTransform: 'uppercase',
+                letterSpacing: '0.06em',
+                color: 'var(--text-faint)',
+                fontWeight: 500,
+              }}
+            >
               Serviços
             </span>
             <ServiceDot label="WhatsApp" up={health.data?.whatsapp} />

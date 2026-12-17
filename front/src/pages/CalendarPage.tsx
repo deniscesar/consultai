@@ -29,7 +29,7 @@ interface CalendarResponse {
   blocks: CalendarBlock[]
 }
 
-type View = 'week' | 'month'
+type View = 'day' | 'week' | 'month'
 
 // ---------------------------------------------------------------- datas
 
@@ -56,16 +56,24 @@ function minutesOfDay(d: Date): number {
   return d.getHours() * 60 + d.getMinutes()
 }
 
-/** Período exibido: semana (seg–dom) ou grade do mês (6 semanas) */
+/** Período exibido: um dia, semana (seg–dom) ou grade do mês (6 semanas) */
 function rangeOf(view: View, anchor: Date): { from: Date; to: Date; days: Date[] } {
   const first =
-    view === 'week' ? startOfWeek(anchor) : startOfWeek(new Date(anchor.getFullYear(), anchor.getMonth(), 1))
-  const count = view === 'week' ? 7 : 42
+    view === 'day'
+      ? startOfDay(anchor)
+      : view === 'week'
+        ? startOfWeek(anchor)
+        : startOfWeek(new Date(anchor.getFullYear(), anchor.getMonth(), 1))
+  const count = view === 'day' ? 1 : view === 'week' ? 7 : 42
   const days = Array.from({ length: count }, (_, i) => addDays(first, i))
   return { from: first, to: addDays(first, count), days }
 }
 
 function titleOf(view: View, anchor: Date, days: Date[]): string {
+  if (view === 'day') {
+    const t = anchor.toLocaleDateString('pt-BR', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })
+    return (t.charAt(0).toUpperCase() + t.slice(1)).replace(/\./g, '')
+  }
   if (view === 'month') {
     const t = anchor.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' })
     return t.charAt(0).toUpperCase() + t.slice(1)
@@ -100,10 +108,7 @@ function statusInfo(a: CalendarAppointment): { label: string; cls: string } {
 }
 
 /** Itens da legenda (as canceladas têm controle próprio) */
-const LEGEND = [
-  ...SD_STATUS.filter((s) => s.cls !== 'ev-cancelled'),
-  { code: -1, label: 'Outros', cls: 'ev-other' },
-]
+const LEGEND = [...SD_STATUS.filter((s) => s.cls !== 'ev-cancelled'), { code: -1, label: 'Outros', cls: 'ev-other' }]
 
 // ---------------------------------------------------------------- layout de eventos
 
@@ -235,21 +240,24 @@ function WeekView({
 }) {
   const grid = useMemo(() => buildGrid(appointments, workHours, slotStep), [appointments, workHours, slotStep])
   const pxPerMin = grid.rowPx / grid.step
-  const rows = Array.from({ length: (grid.endMin - grid.startMin) / grid.step }, (_, i) => grid.startMin + i * grid.step)
+  const rows = Array.from(
+    { length: (grid.endMin - grid.startMin) / grid.step },
+    (_, i) => grid.startMin + i * grid.step,
+  )
   const top = (d: Date) => (minutesOfDay(d) - grid.startMin) * pxPerMin
   const height = rows.length * grid.rowPx
   const inWork = (m: number) => workHours.length === 0 || workHours.some(([a, b]) => m >= a && m < b)
   const label = (m: number) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`
 
   return (
-    <div className="cal-week">
+    <div className={`cal-week${days.length === 1 ? ' single' : ''}`}>
       <div className="cal-week-head">
         <div />
         {days.map((d, i) => {
           const dayBlocks = blocks.filter((b) => b.allDay && overlapsDay(b, d))
           return (
             <div key={i} className={`cal-day-head${sameDay(d, today) ? ' today' : ''}`}>
-              <span className="cal-wd">{WEEKDAYS[i]}</span>
+              <span className="cal-wd">{WEEKDAYS[(d.getDay() + 6) % 7]}</span>
               <span className="cal-dn">{d.getDate()}</span>
               {dayBlocks.map((b) => (
                 <span key={b.id} className="cal-allday" title={b.description ?? 'Bloqueado'}>
@@ -274,7 +282,10 @@ function WeekView({
           const dayBlocks = blocks.filter((b) => !b.allDay && overlapsDay(b, d))
           const isToday = sameDay(d, today)
           return (
-            <div key={i} className={`cal-col${isToday ? ' today' : ''}${i >= 5 ? ' weekend' : ''}`}>
+            <div
+              key={i}
+              className={`cal-col${isToday ? ' today' : ''}${d.getDay() === 0 || d.getDay() === 6 ? ' weekend' : ''}`}
+            >
               {rows.map((m) => (
                 <div
                   key={m}
@@ -374,7 +385,7 @@ function MonthView({
             key={i}
             className={`cal-cell${d.getMonth() !== month ? ' other' : ''}${sameDay(d, today) ? ' today' : ''}`}
           >
-            <button type="button" className="cal-cell-day" onClick={() => onOpenDay(d)} title="Ver a semana">
+            <button type="button" className="cal-cell-day" onClick={() => onOpenDay(d)} title="Ver o dia">
               {d.getDate()}
             </button>
             {blocked && list.length === 0 && (
@@ -460,7 +471,10 @@ export function CalendarPage() {
   const [picked, setPicked] = useState<number | null>(null)
   const professionalId = picked ?? professionals[0]?.id ?? null
 
-  const [view, setView] = useState<View>('week')
+  // celular: começa na visão do dia (a semana não cabe na tela)
+  const [view, setView] = useState<View>(() =>
+    typeof window !== 'undefined' && window.matchMedia('(max-width: 640px)').matches ? 'day' : 'week',
+  )
   const [anchor, setAnchor] = useState(() => startOfDay(new Date()))
   const [showCancelled, setShowCancelled] = useState(false)
   const [selected, setSelected] = useState<CalendarAppointment | null>(null)
@@ -506,7 +520,11 @@ export function CalendarPage() {
 
   function move(step: number) {
     setAnchor((d) =>
-      view === 'week' ? addDays(d, step * 7) : new Date(d.getFullYear(), d.getMonth() + step, 1),
+      view === 'day'
+        ? addDays(d, step)
+        : view === 'week'
+          ? addDays(d, step * 7)
+          : new Date(d.getFullYear(), d.getMonth() + step, 1),
     )
   }
 
@@ -517,19 +535,20 @@ export function CalendarPage() {
       {settings.error && <ErrorAlert error={settings.error} />}
       {settings.data && professionals.length === 0 && (
         <Alert tone="info">
-          Nenhuma profissional cadastrada. Cadastre em <Link to="/configuracoes/profissionais">Configurações → Profissionais</Link>.
+          Nenhuma profissional cadastrada. Cadastre em{' '}
+          <Link to="/configuracoes/profissionais">Configurações → Profissionais</Link>.
         </Alert>
       )}
 
       <Card>
         <div className="stack" style={{ gap: 14 }}>
-          <div className="row" style={{ justifyContent: 'space-between' }}>
-            <div className="row">
+          <div className="row cal-toolbar" style={{ justifyContent: 'space-between' }}>
+            <div className="row cal-prof">
               <label className="row" style={{ gap: 8 }}>
                 <span className="small muted">Profissional</span>
                 <select
                   className="input input-sm"
-                  style={{ minWidth: 220 }}
+                  style={{ minWidth: 200 }}
                   value={professionalId ?? ''}
                   onChange={(e) => setPicked(Number(e.target.value))}
                   disabled={professionals.length === 0}
@@ -545,6 +564,9 @@ export function CalendarPage() {
             </div>
             <div className="row">
               <div className="tabs" style={{ marginBottom: 0 }} role="tablist">
+                <button className={view === 'day' ? 'active' : ''} onClick={() => setView('day')}>
+                  Dia
+                </button>
                 <button className={view === 'week' ? 'active' : ''} onClick={() => setView('week')}>
                   Semana
                 </button>
@@ -604,7 +626,7 @@ export function CalendarPage() {
               today={now}
               onOpenDay={(d) => {
                 setAnchor(d)
-                setView('week')
+                setView('day')
               }}
             />
           )}

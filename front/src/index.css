@@ -250,7 +250,7 @@ code {
 }
 .grid-2 {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr));
   gap: 18px;
 }
 .muted {
@@ -260,32 +260,10 @@ code {
   font-size: 0.86rem;
 }
 
-@media (max-width: 800px) {
-  .app {
-    grid-template-columns: 1fr;
-  }
-  .sidebar {
-    position: static;
-    height: auto;
-    flex-direction: row;
-    align-items: center;
-    flex-wrap: wrap;
-    border-right: 0;
-    border-bottom: 1px solid var(--border);
-    gap: 14px;
-  }
-  .nav {
-    flex-direction: row;
-    flex-wrap: wrap;
-  }
-  .sidebar-footer {
-    margin: 0 0 0 auto;
-    border-top: 0;
-    padding: 0;
-  }
-  .main {
-    padding: 24px 16px;
-  }
+/* barra superior e fundo do menu: só no celular */
+.topbar,
+.menu-backdrop {
+  display: none;
 }
 
 /* ---------------------------------------------------------------- componentes */
@@ -1135,8 +1113,222 @@ dialog.modal::backdrop {
   width: 100%;
   resize: vertical;
 }
+
+/* ---------------------------------------------------------------- tabelas roláveis */
+
+.table-scroll {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+.table-scroll .logs-table th {
+  position: static;
+}
+
+/* ---------------------------------------------------------------- agenda: visão do dia */
+
+.cal-week.single .cal-week-head,
+.cal-week.single .cal-week-body {
+  grid-template-columns: 56px minmax(0, 1fr);
+  min-width: 0;
+}
+
+/* ================================================================ celular e tablet */
+
 @media (max-width: 900px) {
+  .app {
+    grid-template-columns: 1fr;
+  }
+
+  /* barra superior fixa com o botão do menu */
+  .topbar {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    position: sticky;
+    top: 0;
+    z-index: 40;
+    height: 56px;
+    padding: 0 12px;
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+  }
+  .topbar .brand {
+    font-size: 1rem;
+  }
+  .topbar .brand img {
+    width: 26px;
+    height: 26px;
+  }
+  .topbar-menu {
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: none;
+    color: var(--text);
+    cursor: pointer;
+  }
+  .topbar-menu:hover {
+    background: var(--surface-2);
+  }
+  .topbar-menu svg {
+    width: 22px;
+    height: 22px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+  }
+
+  /* menu lateral vira gaveta por cima do conteúdo */
+  .sidebar {
+    position: fixed;
+    top: 56px;
+    left: 0;
+    bottom: 0;
+    height: auto;
+    width: min(290px, 85vw);
+    z-index: 45;
+    transform: translateX(-105%);
+    transition: transform 0.2s ease;
+    box-shadow: var(--shadow-lg);
+    overflow-y: auto;
+    padding-top: 16px;
+  }
+  .sidebar-brand {
+    display: none;
+  }
+  .app.menu-open .sidebar {
+    transform: none;
+  }
+  .menu-backdrop {
+    position: fixed;
+    inset: 56px 0 0;
+    z-index: 44;
+    background: rgba(31, 41, 51, 0.3);
+  }
+  .app.menu-open .menu-backdrop {
+    display: block;
+  }
+  .nav a,
+  .nav-toggle {
+    padding: 11px 12px;
+  }
+
+  .main {
+    padding: 20px 16px 40px;
+  }
   .msg-row {
     grid-template-columns: 1fr;
+    gap: 14px;
+  }
+}
+
+@media (max-width: 640px) {
+  h1 {
+    font-size: 1.3rem;
+  }
+  .page-header {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .page-header > .row {
+    justify-content: flex-start;
+  }
+  .main {
+    padding: 16px 12px 32px;
+  }
+  .card {
+    padding: 16px;
+  }
+  .stack {
+    gap: 14px;
+  }
+
+  /* evita o zoom automático do iPhone ao tocar nos campos */
+  .input,
+  select.input,
+  textarea.input {
+    font-size: 16px;
+  }
+
+  /* barra de salvar ocupa a largura e os botões quebram linha */
+  .save-bar {
+    bottom: 8px;
+    padding: 10px 12px;
+    flex-wrap: wrap;
+  }
+  .save-bar > * {
+    flex-wrap: wrap;
+  }
+
+  /* agenda */
+  .cal-toolbar,
+  .cal-prof,
+  .cal-prof label {
+    width: 100%;
+  }
+  .cal-prof select {
+    flex: 1;
+    min-width: 0 !important;
+  }
+  .cal-legend {
+    gap: 6px 12px;
+    font-size: 0.8rem;
+  }
+  .cal-week {
+    max-height: calc(100vh - 250px);
+    min-height: 360px;
+  }
+  .cal-cell {
+    min-height: 64px;
+    padding: 4px 3px;
+    gap: 2px;
+  }
+  .cal-month-wd {
+    padding: 6px 2px;
+    font-size: 0.68rem;
+    text-align: center;
+  }
+  .cal-cell-day {
+    width: 24px;
+    height: 24px;
+    font-size: 0.8rem;
+  }
+  /* no mês, cada consulta vira um tracinho colorido; toque no dia para ver */
+  .cal-pill {
+    font-size: 0;
+    height: 5px;
+    padding: 0;
+    border-left: 0;
+    border-radius: 3px;
+    background: var(--ev);
+  }
+  .cal-more {
+    font-size: 0.66rem;
+    padding: 0 2px;
+  }
+  .cal-cell-block {
+    font-size: 0.62rem;
+    padding: 0 2px;
+  }
+  .cal-overlay {
+    place-items: end center;
+    padding: 0;
+  }
+  .cal-dialog {
+    max-width: none;
+    border-radius: var(--radius) var(--radius) 0 0;
+  }
+
+  /* prévia do WhatsApp mais compacta */
+  .wa-preview {
+    padding: 12px;
+  }
+
+  dialog.modal {
+    max-width: calc(100vw - 24px);
   }
 }

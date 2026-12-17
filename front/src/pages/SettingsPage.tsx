@@ -183,100 +183,102 @@ function ProfessionalsCard({
           consultas do próximo dia útil (na sexta, as de segunda) — só para profissionais ativas.
         </p>
         {list.length > 0 && (
-          <table className="logs-table">
-            <thead>
-              <tr>
-                <th style={{ width: 80 }}>Ativa</th>
-                <th>Nome</th>
-                <th style={{ width: 130 }}>ID</th>
-                <th style={{ width: 230 }}>Envio automático</th>
-                <th style={{ width: 100 }} />
-              </tr>
-            </thead>
-            <tbody>
-              {list.map((p, i) => (
-                <tr key={i}>
-                  <td>
-                    <input
-                      type="checkbox"
-                      checked={p.active}
-                      aria-label={`Ativar ${p.name}`}
-                      onChange={(e) => update(i, { active: e.target.checked })}
-                    />
-                  </td>
-                  <td>
-                    <input
-                      className="input input-sm"
-                      style={{ width: '100%' }}
-                      value={p.name}
-                      placeholder="Nome"
-                      onChange={(e) => update(i, { name: e.target.value })}
-                    />
-                  </td>
-                  <td>
-                    <input
-                      className="input input-sm"
-                      style={{ width: '100%' }}
-                      inputMode="numeric"
-                      value={p.id || ''}
-                      placeholder="Ex.: 123456"
-                      onChange={(e) =>
-                        update(i, {
-                          id: Number(e.target.value.replace(/\D/g, '')) || 0,
-                        })
-                      }
-                    />
-                  </td>
-                  <td>
-                    <div className="row" style={{ gap: 8, flexWrap: 'nowrap' }}>
-                      <label className="row small" style={{ gap: 6, flexWrap: 'nowrap' }}>
+          <div className="table-scroll">
+            <table className="logs-table">
+              <thead>
+                <tr>
+                  <th style={{ width: 80 }}>Ativa</th>
+                  <th>Nome</th>
+                  <th style={{ width: 130 }}>ID</th>
+                  <th style={{ width: 230 }}>Envio automático</th>
+                  <th style={{ width: 100 }} />
+                </tr>
+              </thead>
+              <tbody>
+                {list.map((p, i) => (
+                  <tr key={i}>
+                    <td>
+                      <input
+                        type="checkbox"
+                        checked={p.active}
+                        aria-label={`Ativar ${p.name}`}
+                        onChange={(e) => update(i, { active: e.target.checked })}
+                      />
+                    </td>
+                    <td>
+                      <input
+                        className="input input-sm"
+                        style={{ width: '100%' }}
+                        value={p.name}
+                        placeholder="Nome"
+                        onChange={(e) => update(i, { name: e.target.value })}
+                      />
+                    </td>
+                    <td>
+                      <input
+                        className="input input-sm"
+                        style={{ width: '100%' }}
+                        inputMode="numeric"
+                        value={p.id || ''}
+                        placeholder="Ex.: 123456"
+                        onChange={(e) =>
+                          update(i, {
+                            id: Number(e.target.value.replace(/\D/g, '')) || 0,
+                          })
+                        }
+                      />
+                    </td>
+                    <td>
+                      <div className="row" style={{ gap: 8, flexWrap: 'nowrap' }}>
+                        <label className="row small" style={{ gap: 6, flexWrap: 'nowrap' }}>
+                          <input
+                            type="checkbox"
+                            checked={p.autoConfirmation.enabled}
+                            disabled={!p.active}
+                            aria-label={`Envio automático de ${p.name}`}
+                            onChange={(e) =>
+                              update(i, {
+                                autoConfirmation: {
+                                  ...p.autoConfirmation,
+                                  enabled: e.target.checked,
+                                },
+                              })
+                            }
+                          />
+                          {p.autoConfirmation.enabled && p.active ? 'Ligado às' : 'Desligado'}
+                        </label>
                         <input
-                          type="checkbox"
-                          checked={p.autoConfirmation.enabled}
-                          disabled={!p.active}
-                          aria-label={`Envio automático de ${p.name}`}
+                          type="time"
+                          className="input input-sm"
+                          style={{ width: 110 }}
+                          value={p.autoConfirmation.time}
+                          disabled={!p.active || !p.autoConfirmation.enabled}
+                          aria-label={`Horário do envio de ${p.name}`}
                           onChange={(e) =>
                             update(i, {
                               autoConfirmation: {
                                 ...p.autoConfirmation,
-                                enabled: e.target.checked,
+                                time: e.target.value,
                               },
                             })
                           }
                         />
-                        {p.autoConfirmation.enabled && p.active ? 'Ligado às' : 'Desligado'}
-                      </label>
-                      <input
-                        type="time"
-                        className="input input-sm"
-                        style={{ width: 110 }}
-                        value={p.autoConfirmation.time}
-                        disabled={!p.active || !p.autoConfirmation.enabled}
-                        aria-label={`Horário do envio de ${p.name}`}
-                        onChange={(e) =>
-                          update(i, {
-                            autoConfirmation: {
-                              ...p.autoConfirmation,
-                              time: e.target.value,
-                            },
-                          })
-                        }
-                      />
-                    </div>
-                  </td>
-                  <td>
-                    <button
-                      className="btn btn-sm"
-                      type="button"
-                      onClick={() => onChange(list.filter((_, j) => j !== i))}
-                    >
-                      Remover
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+                      </div>
+                    </td>
+                    <td>
+                      <button
+                        className="btn btn-sm"
+                        type="button"
+                        onClick={() => onChange(list.filter((_, j) => j !== i))}
+                      >
+                        Remover
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
         <div>
           <button

@@ -57,32 +57,34 @@ function ReportTable({ report }: { report: ConfirmationRunReport }) {
   }
   return (
     <div className="logs-scroll">
-      <table className="logs-table">
-        <thead>
-          <tr>
-            <th style={{ width: 80 }}>Horário</th>
-            <th>Paciente</th>
-            <th>Profissional</th>
-            <th style={{ width: 110 }}>Celular</th>
-            <th style={{ width: 130 }}>Situação</th>
-            <th>Observação</th>
-          </tr>
-        </thead>
-        <tbody>
-          {report.items.map((i) => (
-            <tr key={i.appointmentId}>
-              <td className="time">{formatTime(i.start)}</td>
-              <td>{i.patientName}</td>
-              <td className="muted small">{i.professionalName ?? '—'}</td>
-              <td className="time">{i.phoneEnd ? `…${i.phoneEnd}` : '—'}</td>
-              <td>
-                <Badge tone={RESULT[i.result].tone}>{RESULT[i.result].label}</Badge>
-              </td>
-              <td className="muted small">{i.reason ?? ''}</td>
+      <div className="table-scroll">
+        <table className="logs-table">
+          <thead>
+            <tr>
+              <th style={{ width: 80 }}>Horário</th>
+              <th>Paciente</th>
+              <th>Profissional</th>
+              <th style={{ width: 110 }}>Celular</th>
+              <th style={{ width: 130 }}>Situação</th>
+              <th>Observação</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {report.items.map((i) => (
+              <tr key={i.appointmentId}>
+                <td className="time">{formatTime(i.start)}</td>
+                <td>{i.patientName}</td>
+                <td className="muted small">{i.professionalName ?? '—'}</td>
+                <td className="time">{i.phoneEnd ? `…${i.phoneEnd}` : '—'}</td>
+                <td>
+                  <Badge tone={RESULT[i.result].tone}>{RESULT[i.result].label}</Badge>
+                </td>
+                <td className="muted small">{i.reason ?? ''}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </div>
   )
 }
@@ -161,41 +163,41 @@ export function ConfirmationsPage() {
               )}
               {s.configError && <Alert tone="warn">{s.configError}</Alert>}
               {s.professionals.length === 0 ? (
-                <p className="muted small">
-                  Nenhuma profissional cadastrada. Cadastre em Configurações → Atendimento.
-                </p>
+                <p className="muted small">Nenhuma profissional cadastrada. Cadastre em Configurações → Atendimento.</p>
               ) : (
-                <table className="logs-table">
-                  <thead>
-                    <tr>
-                      <th>Profissional</th>
-                      <th>Envio automático</th>
-                      <th>Próximo envio</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {[...s.professionals]
-                      .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'))
-                      .map((p) => (
-                        <tr key={p.id}>
-                          <td>
-                            {p.name}
-                            {!p.active && <span className="muted small"> (desativada)</span>}
-                          </td>
-                          <td>
-                            {p.enabled ? (
-                              <Badge tone="ok" dot>
-                                Seg–sex às {p.time}
-                              </Badge>
-                            ) : (
-                              <Badge dot>Desligado</Badge>
-                            )}
-                          </td>
-                          <td className="small">{p.nextRunAt ? formatDateTime(p.nextRunAt) : '—'}</td>
-                        </tr>
-                      ))}
-                  </tbody>
-                </table>
+                <div className="table-scroll">
+                  <table className="logs-table">
+                    <thead>
+                      <tr>
+                        <th>Profissional</th>
+                        <th>Envio automático</th>
+                        <th>Próximo envio</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {[...s.professionals]
+                        .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'))
+                        .map((p) => (
+                          <tr key={p.id}>
+                            <td>
+                              {p.name}
+                              {!p.active && <span className="muted small"> (desativada)</span>}
+                            </td>
+                            <td>
+                              {p.enabled ? (
+                                <Badge tone="ok" dot>
+                                  Seg–sex às {p.time}
+                                </Badge>
+                              ) : (
+                                <Badge dot>Desligado</Badge>
+                              )}
+                            </td>
+                            <td className="small">{p.nextRunAt ? formatDateTime(p.nextRunAt) : '—'}</td>
+                          </tr>
+                        ))}
+                    </tbody>
+                  </table>
+                </div>
               )}
               {s.professionals.length > 0 && !s.professionals.some((p) => p.enabled) && (
                 <p className="muted small">Nenhuma confirmação será enviada automaticamente até o envio ser ligado.</p>
@@ -207,7 +209,8 @@ export function ConfirmationsPage() {
         <Card title="Enviar agora">
           <div className="stack">
             <p className="muted small">
-              Envia agora as confirmações do próximo dia útil. Consultas que já receberam a mensagem não recebem de novo.
+              Envia agora as confirmações do próximo dia útil. Consultas que já receberam a mensagem não recebem de
+              novo.
             </p>
             <label className="stack" style={{ gap: 4 }}>
               <span className="small">Profissional</span>
@@ -334,8 +337,7 @@ export function ConfirmationsPage() {
           Os pacientes das consultas do próximo dia útil de{' '}
           <strong>{professionalsLabel(professionalId ? [professionalId] : null, professionals)}</strong> vão receber a
           mensagem de confirmação no WhatsApp, uma por vez, com intervalo de pelo menos 1 minuto.
-          {preview.data &&
-            ` Pela prévia, serão ${preview.data.counts.would_send} mensagem(ns).`}
+          {preview.data && ` Pela prévia, serão ${preview.data.counts.would_send} mensagem(ns).`}
         </p>
         {send.error ? <ErrorAlert error={send.error} /> : null}
       </ConfirmDialog>
