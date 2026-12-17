@@ -21,6 +21,8 @@ services:
     <<: *common
     build: ./back/whatsapp-service
     image: consultai/whatsapp-service:latest
+    # sempre construída a partir do código (não existe no Docker Hub)
+    pull_policy: build
     environment:
       API_KEY: ${WHATSAPP_API_KEY:?defina WHATSAPP_API_KEY}
       SCHEDULING_SERVICE_URL: http://scheduling-service:3334
@@ -40,6 +42,8 @@ services:
     <<: *common
     build: ./back/scheduling-service
     image: consultai/scheduling-service:latest
+    # sempre construída a partir do código (não existe no Docker Hub)
+    pull_policy: build
     environment:
       API_KEY: ${SCHEDULING_API_KEY:?defina SCHEDULING_API_KEY}
       TIMEZONE: ${TIMEZONE:-America/Sao_Paulo}
@@ -57,6 +61,8 @@ services:
     <<: *common
     build: ./back/api-gateway
     image: consultai/api-gateway:latest
+    # sempre construída a partir do código (não existe no Docker Hub)
+    pull_policy: build
     environment:
       ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
       ADMIN_PASSWORD_HASH: ${ADMIN_PASSWORD_HASH:?defina ADMIN_PASSWORD_HASH (npm run hash-password)}
@@ -75,6 +81,8 @@ services:
     <<: *common
     build: ./front
     image: consultai/front:latest
+    # sempre construída a partir do código (não existe no Docker Hub)
+    pull_policy: build
     ports:
       - '${PANEL_PORT:-8080}:80'
     depends_on:

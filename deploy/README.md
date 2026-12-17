@@ -40,8 +40,9 @@ cd back/api-gateway && npm run hash-password    # ADMIN_PASSWORD_HASH (no seu co
 4. **Environment variables → Advanced mode:** cole o conteúdo do seu `stack.env` preenchido.
 5. **Deploy the stack.** O primeiro deploy demora alguns minutos (compila as imagens na VM).
 
-Para atualizar depois de um `git push`: abra a stack → **Pull and redeploy** (marque *Re-pull image and redeploy*
-se aparecer). Os volumes com a sessão do WhatsApp e as configurações são mantidos.
+Para atualizar depois de um `git push`: abra a stack → **Pull and redeploy**. As imagens são sempre
+reconstruídas a partir do código (`pull_policy: build`), então a opção *Re-pull image* não é necessária.
+Os volumes com a sessão do WhatsApp e as configurações são mantidos.
 
 ## 2b. Ou pelo terminal da VM
 
@@ -84,4 +85,6 @@ Não exponha a porta do painel direto na internet sem HTTPS.
 
 - **Stack não sobe com "defina …":** falta uma variável obrigatória.
 - **Login sempre "usuário ou senha inválidos":** gere o hash de novo com `npm run hash-password` (formato `scrypt:…`).
+- **"pull access denied for consultai/…":** as imagens não ficam no Docker Hub, são construídas na VM.
+  Garanta que o `docker-compose.yml` tem `pull_policy: build` (versão atual do repositório).
 - **Logs:** no Portainer, clique no contêiner → *Logs*; ou no painel, tela **Logs**.
