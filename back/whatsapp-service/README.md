@@ -121,6 +121,23 @@ Usadas pelo `api-gateway` (painel). Também exigem `x-api-key`.
 As configurações do arquivo têm prioridade sobre as variáveis do `.env`, que passam a ser só os valores padrão.
 Senhas, tokens e chaves são omitidos dos logs.
 
+## Cobrança (disparo manual)
+
+Painel → **Cobrança**: escolhe a **profissional que cobra** e digita, para cada paciente, **nome, celular, valor e
+vencimento**. Não há busca automática nem envio automático.
+
+- A mensagem (painel → Configurações → Mensagens do WhatsApp → Cobrança) vai com o botão **Copiar chave Pix**
+  (`cta_copy`) da profissional. A chave também vai no rodapé, para aparecer onde o botão não aparece.
+  Variáveis: `{nome}`, `{valor}`, `{vencimento}`, `{dias}` (dias de atraso), `{clinica}`, `{profissional}`, `{recebedor}`.
+- Só profissionais com chave Pix cadastrada (Configurações → Profissionais) podem cobrar.
+- As mensagens vão pela **fila em massa** (mesmo intervalo das confirmações, mín. 60 s entre envios).
+- Cada envio fica no histórico em `data/billing.json` (nome, final do celular, valor, vencimento, profissional).
+
+| Método | Rota              | Descrição                                                                                   |
+|--------|-------------------|---------------------------------------------------------------------------------------------|
+| GET    | `/billing/status` | Andamento do envio, histórico de cobranças e último relatório                               |
+| POST   | `/billing/run`    | `{ professionalId, items: [{ name, phone, amount, dueDate }], dryRun? }` — envia em 2º plano |
+
 ## Envio automático das confirmações
 
 Configurado **por profissional** (painel → Configurações → Profissionais: ligado/desligado e horário;

@@ -9,6 +9,8 @@ const schema = z.object({
   SETTINGS_FILE: z.string().default('./data/settings.json'),
   /** Registro dos envios automáticos (evita mandar duas vezes) */
   CONFIRMATIONS_STATE_FILE: z.string().default('./data/confirmations.json'),
+  /** Registro das cobranças enviadas */
+  BILLING_STATE_FILE: z.string().default('./data/billing.json'),
   WA_SEND_INTERVAL_MS: z.coerce.number().int().min(0).default(3000),
   TIMEZONE: z.string().default('America/Sao_Paulo'),
   /** scheduling-service (Simples Dental). Sem ele, as respostas só são registradas. */

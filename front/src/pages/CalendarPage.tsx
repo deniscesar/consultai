@@ -614,7 +614,11 @@ export function CalendarPage() {
               onSelect={setSelected}
               today={now}
               workHours={workHours}
-              slotStep={settings.data?.settings.slotStepMinutes ?? 30}
+              slotStep={
+                professionals.find((p) => p.id === professionalId)?.rescheduling?.slotStepMinutes ??
+                settings.data?.settings.slotStepMinutes ??
+                30
+              }
             />
           ) : (
             <MonthView

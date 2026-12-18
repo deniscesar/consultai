@@ -26,14 +26,17 @@ export function WhatsAppPage() {
   const status = useQuery({
     queryKey: ['whatsapp-status'],
     queryFn: () => api.get<WhatsAppStatus>('/api/whatsapp/status'),
-    // mais rápido enquanto espera o QR ser lido
-    refetchInterval: (q) => (q.state.data?.status === 'connected' ? 10_000 : 3_000),
+    // conectado: a cada 10s; conectando (gerando QR): a cada 1s; esperando leitura do QR: a cada 3s
+    refetchInterval: (q) =>
+      q.state.data?.status === 'connected' ? 10_000 : q.state.data?.status === 'connecting' ? 1_000 : 3_000,
   })
 
   const logout = useMutation({
-    mutationFn: () => api.post('/api/whatsapp/logout'),
-    onSuccess: () => {
+    mutationFn: () => api.post<WhatsAppStatus>('/api/whatsapp/logout'),
+    onSuccess: (next) => {
       setConfirmLogout(false)
+      // a resposta já traz o novo status (com o QR code): mostra na hora
+      if (next && 'status' in next) queryClient.setQueryData(['whatsapp-status'], next)
       void queryClient.invalidateQueries({ queryKey: ['whatsapp-status'] })
     },
   })

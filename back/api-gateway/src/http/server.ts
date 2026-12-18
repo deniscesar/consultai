@@ -167,6 +167,29 @@ export function buildServer(deps: Deps) {
       return scheduling.call('GET', `/calendar?${new URLSearchParams(q)}`)
     })
 
+    // --- Cobrança (disparo manual, dados informados no painel)
+    api.get('/api/billing/status', { logLevel: 'warn' }, async () => whatsapp.call('GET', '/billing/status'))
+    api.post('/api/billing/run', async (req) => {
+      // validação completa no whatsapp-service
+      const body = z
+        .object({
+          dryRun: z.boolean().default(false),
+          professionalId: z.string().regex(/^\d+$/),
+          items: z.array(z.record(z.string(), z.unknown())).min(1).max(200),
+        })
+        .parse(req.body ?? {})
+      req.log.info(
+        {
+          username: req.session!.username,
+          dryRun: body.dryRun,
+          professionalId: body.professionalId,
+          charges: body.items.length,
+        },
+        body.dryRun ? 'Prévia de cobranças' : 'Envio de cobranças solicitado pelo painel',
+      )
+      return whatsapp.call('POST', '/billing/run', body)
+    })
+
     // --- Simples Dental (teste de conexão)
     api.get('/api/scheduling/session', async () => scheduling.call('GET', '/simples-dental/session'))
 

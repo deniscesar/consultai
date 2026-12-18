@@ -2,10 +2,16 @@ import { AvailabilityService } from './availability/availability.service.js'
 import { HolidayCalendar } from './availability/holidays.js'
 import { parseWorkHours } from './availability/time.js'
 import { config } from './config.js'
+import { DelinquentsService } from './billing/delinquents.service.js'
 import { ConfirmationBatchService } from './confirmations/confirmation-batch.service.js'
 import { createLogger } from './infra/logging.js'
 import { SettingsStore } from './infra/settings-store.js'
-import { activeProfessionalIds, schedulingSettingsSchema, type SchedulingSettings } from './settings.js'
+import {
+  activeProfessionalIds,
+  reschedulingRulesFor,
+  schedulingSettingsSchema,
+  type SchedulingSettings,
+} from './settings.js'
 import { buildServer } from './http/server.js'
 import { SimplesDentalClient } from './providers/simples-dental/client.js'
 import { SimplesDentalProvider } from './providers/simples-dental/simples-dental.provider.js'
@@ -23,12 +29,12 @@ const settings = new SettingsStore(config.SETTINGS_FILE, schedulingSettingsSchem
     name: `Profissional ${id}`,
     active: true,
     autoConfirmation: { enabled: false, time: '08:00' },
+    rescheduling: { slotStepMinutes: config.SLOT_STEP_MINUTES, searchDays: config.RESCHEDULE_SEARCH_DAYS },
+    pix: null,
   })),
 })
 const rulesFrom = (s: SchedulingSettings) => ({
   workHours: parseWorkHours(s.workHours),
-  slotStepMinutes: s.slotStepMinutes,
-  searchDays: s.searchDays,
   holidays: new HolidayCalendar(s.extraHolidays),
 })
 
@@ -45,6 +51,8 @@ const provider = new SimplesDentalProvider(simplesDental, () => activeProfession
 const availability = new AvailabilityService(provider, {
   timeZone: config.TIMEZONE,
   ...rulesFrom(settings.get()),
+  // intervalo e dias de busca: de cada profissional (lidos a cada pedido)
+  reschedulingFor: (professionalId) => reschedulingRulesFor(settings.get(), professionalId),
   logger,
 })
 settings.onChange((s) => {
@@ -54,7 +62,9 @@ settings.onChange((s) => {
 
 const confirmationBatch = new ConfirmationBatchService(provider, availability, config.TIMEZONE, logger)
 
-const app = buildServer({ provider, availability, confirmationBatch, simplesDental, settings, logs, apiKey: config.API_KEY, logger })
+const delinquents = new DelinquentsService(simplesDental, logger)
+
+const app = buildServer({ provider, availability, confirmationBatch, delinquents, simplesDental, settings, logs, apiKey: config.API_KEY, logger })
 await app.listen({ port: config.PORT, host: config.HOST })
 
 async function shutdown(signal: string) {

@@ -30,6 +30,8 @@ export interface AutoProfessional {
   name: string
   active: boolean
   autoConfirmation: { enabled: boolean; time: string }
+  /** Chave Pix de recebimento (chave já normalizada) */
+  pix?: { keyType: 'cpf' | 'cnpj' | 'email' | 'phone' | 'random'; key: string; receiverName: string; city: string } | null
 }
 
 export class SchedulingClient {

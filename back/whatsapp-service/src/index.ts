@@ -1,6 +1,7 @@
 import { config } from './config.js'
 import { buildServer } from './http/server.js'
 import { AppointmentConfirmationService } from './appointments/appointment-flow.service.js'
+import { BillingService } from './billing/billing.service.js'
 import { ConfirmationScheduler } from './confirmations/confirmation-scheduler.js'
 import { createLogger } from './infra/logging.js'
 import { SettingsStore } from './infra/settings-store.js'
@@ -55,7 +56,18 @@ const scheduler = scheduling
     })
   : null
 
-const app = buildServer({ whatsapp, appointmentConfirmation, scheduler, settings, logs, apiKey: config.API_KEY, logger })
+const billing = scheduling
+  ? new BillingService({
+      whatsapp,
+      scheduling,
+      settings: () => settings.get(),
+      statePath: config.BILLING_STATE_FILE,
+      timeZone: config.TIMEZONE,
+      logger,
+    })
+  : null
+
+const app = buildServer({ whatsapp, appointmentConfirmation, scheduler, billing, settings, logs, apiKey: config.API_KEY, logger })
 
 await whatsapp.start()
 await app.listen({ port: config.PORT, host: config.HOST })

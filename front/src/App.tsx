@@ -2,6 +2,7 @@ import { Navigate, Route, Routes, useSearchParams } from 'react-router-dom'
 import { useAuth } from './auth'
 import { Layout } from './components/Layout'
 import { Spinner } from './components/ui'
+import { BillingPage } from './pages/BillingPage'
 import { CalendarPage } from './pages/CalendarPage'
 import { ConfirmationsPage } from './pages/ConfirmationsPage'
 import { LoginPage } from './pages/LoginPage'
@@ -27,6 +28,7 @@ export default function App() {
         <Route path="/agenda" element={<CalendarPage />} />
         <Route path="/confirmacoes" element={<ConfirmationsPage />} />
         <Route path="/whatsapp" element={<WhatsAppPage />} />
+        <Route path="/cobranca" element={<BillingPage />} />
         <Route path="/configuracoes" element={<SettingsRedirect />} />
         <Route path="/configuracoes/atendimento" element={<ClinicHoursSettingsPage />} />
         <Route path="/configuracoes/profissionais" element={<SchedulingSettingsPage />} />

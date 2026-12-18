@@ -30,10 +30,8 @@ interface Options {
   timeZone: string
   /** Faixas de atendimento em minutos do dia, ex.: [[480, 720], [780, 1080]] */
   workHours: [number, number][]
-  /** Intervalo entre inícios de horários candidatos (min) */
-  slotStepMinutes: number
-  /** Quantos dias corridos à frente procurar */
-  searchDays: number
+  /** Opções de remarcação da profissional: intervalo entre horários (min) e dias à frente */
+  reschedulingFor: (professionalId: string) => { slotStepMinutes: number; searchDays: number }
   holidays: HolidayCalendar
   logger: Logger
 }
@@ -62,7 +60,7 @@ export class AvailabilityService {
   }
 
   /** Atualiza as regras (horário de atendimento, feriados…) sem reiniciar */
-  updateRules(rules: Pick<Options, 'workHours' | 'slotStepMinutes' | 'searchDays' | 'holidays'>): void {
+  updateRules(rules: Pick<Options, 'workHours' | 'holidays'>): void {
     this.opts = { ...this.opts, ...rules }
   }
 
@@ -78,6 +76,7 @@ export class AvailabilityService {
     if (appointment.status === 'cancelled') throw new AppointmentCancelledError(appointmentId)
     const durationMinutes = this.durationOf(appointment)
     const professionalId = this.professionalOf(appointment)
+    const rules = this.opts.reschedulingFor(professionalId)
     const tz = this.opts.timeZone
 
     const today = localParts(new Date(), tz).date
@@ -86,7 +85,7 @@ export class AvailabilityService {
       const afterNext = addDays(localParts(after, tz).date, 1)
       if (afterNext > firstDay) firstDay = afterNext
     }
-    const lastDay = addDays(today, this.opts.searchDays)
+    const lastDay = addDays(today, rules.searchDays)
     if (firstDay > lastDay) return { appointment, durationMinutes, slots: [] }
 
     const busy = await this.busyExcluding(professionalId, appointment.id, firstDay, addDays(lastDay, 1))
@@ -97,7 +96,7 @@ export class AvailabilityService {
     const slots: Slot[] = []
     for (let day = firstDay; day <= lastDay && slots.length < limit; day = addDays(day, 1)) {
       if (!this.isBusinessDay(day) || blockedDays.has(day)) continue
-      const candidates = this.candidatesFor(day, durationMinutes).filter(
+      const candidates = this.candidatesFor(day, durationMinutes, rules.slotStepMinutes).filter(
         (c) => c.start.getTime() !== appointment.start.getTime() && !busy.some((b) => overlaps(c, b)),
       )
       if (candidates.length === 0) continue
@@ -189,11 +188,11 @@ export class AvailabilityService {
     return wd !== 0 && wd !== 6 && this.opts.holidays.holiday(day) === null
   }
 
-  private candidatesFor(day: LocalDate, durationMinutes: number): Slot[] {
+  private candidatesFor(day: LocalDate, durationMinutes: number, stepMinutes: number): Slot[] {
     const now = Date.now()
     const out: Slot[] = []
     for (const [from, to] of this.opts.workHours) {
-      for (let m = from; m + durationMinutes <= to; m += this.opts.slotStepMinutes) {
+      for (let m = from; m + durationMinutes <= to; m += stepMinutes) {
         const start = zonedTime(day, m, this.opts.timeZone)
         if (start.getTime() <= now) continue
         out.push({ start, end: new Date(start.getTime() + durationMinutes * 60_000) })

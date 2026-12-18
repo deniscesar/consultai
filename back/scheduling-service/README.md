@@ -135,7 +135,14 @@ Senhas, tokens e chaves são omitidos dos logs.
 ## Profissionais
 
 A agenda lida no Simples Dental (filtro `idsProfissional`) vem de `professionals` nas configurações
-(painel → Configurações → Profissionais): `[{ id, name, active }]`.
+(painel → Configurações → Profissionais): `[{ id, name, active, autoConfirmation, rescheduling, pix }]`.
+  - `autoConfirmation`: `{ enabled, time }` — envio automático das confirmações desta profissional.
+  - `rescheduling`: `{ slotStepMinutes, searchDays }` — intervalo entre os horários oferecidos e quantos dias à frente
+    procurar, ao remarcar consultas desta profissional. Profissionais sem esse campo herdam o `slotStepMinutes` /
+    `searchDays` gerais, que também valem para consultas de profissionais não cadastradas.
+  - `pix`: `{ keyType, key, receiverName, city }` ou `null` — chave Pix de recebimento. `keyType` é `cpf`, `cnpj`,
+    `email`, `phone` ou `random`; a chave é validada (dígitos do CPF/CNPJ, formato do celular/UUID) e salva
+    normalizada (`+55DDDNÚMERO` para celular). `receiverName` até 25 e `city` até 15 caracteres (limites do BR Code).
 
 - Só as **ativas** entram na busca (envio de confirmações).
 - Nenhuma ativa = nenhuma consulta é buscada.

@@ -3,6 +3,7 @@ import Fastify from 'fastify'
 import type { Logger } from 'pino'
 import { z } from 'zod'
 import type { AppointmentConfirmationService } from '../appointments/appointment-flow.service.js'
+import { BillingInputError, BillingRunInProgressError, type BillingService } from '../billing/billing.service.js'
 import { RunInProgressError, type ConfirmationScheduler } from '../confirmations/confirmation-scheduler.js'
 import type { LogBuffer } from '../infra/logging.js'
 import type { SettingsStore } from '../infra/settings-store.js'
@@ -32,6 +33,26 @@ const runSchema = z.object({
   professionalIds: z.array(z.string().regex(/^\d+$/)).max(50).optional(),
 })
 
+const billingRunSchema = z.object({
+  dryRun: z.boolean().default(false),
+  professionalId: z.string().regex(/^\d+$/),
+  items: z
+    .array(
+      z.object({
+        name: z.string().trim().min(1, 'Informe o nome do paciente').max(80),
+        /** Celular com DDD (com ou sem 55) */
+        phone: z
+          .string()
+          .trim()
+          .refine((v) => /^(55)?[1-9]{2}9?\d{8}$/.test(v.replace(/\D/g, '')), 'Celular inválido: use DDD + número'),
+        amount: z.number().positive('O valor deve ser maior que zero').max(1_000_000),
+        dueDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Vencimento inválido'),
+      }),
+    )
+    .min(1, 'Informe ao menos uma cobrança')
+    .max(200),
+})
+
 const logsQuerySchema = z.object({
   minLevel: z.coerce.number().int().min(0).max(60).default(0),
   after: z.coerce.number().int().min(0).default(0),
@@ -54,12 +75,13 @@ export function buildServer(deps: {
   whatsapp: WhatsAppService
   appointmentConfirmation: AppointmentConfirmationService
   scheduler: ConfirmationScheduler | null
+  billing: BillingService | null
   settings: SettingsStore<typeof whatsappSettingsSchema>
   logs: LogBuffer
   apiKey: string
   logger: Logger
 }) {
-  const { whatsapp, appointmentConfirmation, scheduler, settings, logs, apiKey } = deps
+  const { whatsapp, appointmentConfirmation, scheduler, billing, settings, logs, apiKey } = deps
   const app = Fastify({ loggerInstance: deps.logger })
 
   app.get('/health', { logLevel: 'warn' }, async () => ({ ok: true }))
@@ -74,7 +96,10 @@ export function buildServer(deps: {
     })
 
     api.setErrorHandler((err, _req, reply) => {
-      if (err instanceof RunInProgressError) return reply.code(409).send({ error: err.message })
+      if (err instanceof RunInProgressError || err instanceof BillingRunInProgressError) {
+        return reply.code(409).send({ error: err.message })
+      }
+      if (err instanceof BillingInputError) return reply.code(400).send({ error: err.message })
       if (err instanceof WhatsAppError) {
         return reply.code(errorStatus[err.code]).send({ error: err.message, code: err.code })
       }
@@ -102,6 +127,21 @@ export function buildServer(deps: {
       if (dryRun) return scheduler.run('manual', { dryRun, professionalIds })
       // envio real pode levar vários minutos (intervalo entre mensagens): roda em segundo plano
       scheduler.startRun('manual', { professionalIds })
+      return reply.code(202).send({ started: true })
+    })
+
+    // ---- Cobrança (disparo manual)
+    /** Andamento do envio, histórico de cobranças e último relatório */
+    api.get('/billing/status', { logLevel: 'warn' }, async (_req, reply) =>
+      billing ? billing.status() : reply.code(503).send({ error: 'Serviço de agendamentos não configurado' }),
+    )
+    /** Envia as cobranças informadas (ou só a prévia, com dryRun), com o Pix da profissional */
+    api.post('/billing/run', async (req, reply) => {
+      if (!billing) return reply.code(503).send({ error: 'Serviço de agendamentos não configurado' })
+      const { dryRun, professionalId, items } = billingRunSchema.parse(req.body ?? {})
+      if (dryRun) return billing.run({ professionalId, items, dryRun })
+      if (whatsapp.getStatus().status !== 'connected') return reply.code(503).send({ error: 'WhatsApp não está conectado' })
+      billing.startRun({ professionalId, items })
       return reply.code(202).send({ started: true })
     })
 
@@ -140,9 +180,10 @@ export function buildServer(deps: {
     })
 
     /** Desconecta o número e gera um novo QR code. */
-    api.post('/whatsapp/logout', async (_req, reply) => {
+    /** Desconecta e já devolve o novo status, com o QR code (se ficou pronto a tempo) */
+    api.post('/whatsapp/logout', async () => {
       await whatsapp.logout()
-      return reply.code(202).send({ ok: true })
+      return { ...whatsapp.getStatus(), qr: await whatsapp.getQrDataUrl() }
     })
   })
 

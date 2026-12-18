@@ -69,7 +69,7 @@ Atualizar: `git pull && docker compose up -d --build`.
 
 | Volume            | Conteúdo                                                  |
 |-------------------|-----------------------------------------------------------|
-| `whatsapp-data`   | Sessão do WhatsApp, textos/configurações, registro de envios (evita duplicatas) |
+| `whatsapp-data`   | Sessão do WhatsApp, textos/configurações, registro de confirmações e cobranças enviadas |
 | `scheduling-data` | Profissionais, horário de atendimento, feriados           |
 
 Não apague os volumes: perder `whatsapp-data` exige ler o QR code de novo e pode reenviar confirmações do dia.

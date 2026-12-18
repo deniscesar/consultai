@@ -92,6 +92,17 @@ export interface Professional {
   name: string
   active: boolean
   autoConfirmation: { enabled: boolean; time: string }
+  /** Opções de remarcação desta profissional */
+  rescheduling: { slotStepMinutes: number; searchDays: number }
+  /** Chave Pix de recebimento (null = não cadastrada) */
+  pix: {
+    keyType: 'cpf' | 'cnpj' | 'email' | 'phone' | 'random'
+    key: string
+    /** até 25 caracteres */
+    receiverName: string
+    /** até 15 caracteres */
+    city: string
+  } | null
 }
 
 export interface WhatsAppSettings {
@@ -108,6 +119,7 @@ export interface WhatsAppSettings {
     appointmentCancelled: string
     failure: string
     rescheduleManual: string
+    billing: string
   }
 }
 

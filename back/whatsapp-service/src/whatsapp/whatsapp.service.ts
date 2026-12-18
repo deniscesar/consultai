@@ -189,16 +189,37 @@ export class WhatsAppService extends EventEmitter {
   }
 
   /** Desconecta o aparelho no WhatsApp, apaga a sessão e gera um novo QR. */
-  async logout(): Promise<void> {
+  /**
+   * Desconecta o número, apaga a sessão e já inicia uma nova. Espera o novo QR code
+   * (até `waitMs`) para o painel poder mostrá-lo na hora.
+   */
+  async logout(waitMs = 15_000): Promise<void> {
+    // o fechamento é tratado aqui, não em handleClose (evita reiniciar duas vezes)
+    this.stopping = true
+    this.clearReconnectTimer()
     if (this.sock && this.status === 'connected') {
-      // dispara connection.update 'close' com loggedOut, tratado em handleClose
-      await this.sock.logout()
-    } else {
-      this.stopping = true
-      this.teardownSocket()
-      await this.resetSession()
-      await this.start()
+      // avisa o WhatsApp (some de "Aparelhos conectados" no celular)
+      await this.sock.logout().catch((err: unknown) => this.log.warn({ err }, 'Falha ao avisar o logout ao WhatsApp'))
     }
+    this.teardownSocket()
+    await this.resetSession()
+    this.setStatus('connecting')
+    this.log.info('WhatsApp desconectado pelo painel. Gerando novo QR code.')
+
+    const ready = new Promise<void>((resolve) => {
+      const onStatus = (st: WhatsAppStatus) => {
+        if (st === 'waiting_qr' || st === 'connected' || st === 'stopped') done()
+      }
+      const done = () => {
+        clearTimeout(timer)
+        this.off('status', onStatus)
+        resolve()
+      }
+      const timer = setTimeout(done, waitMs)
+      this.on('status', onStatus)
+    })
+    await this.start()
+    await ready
   }
 
   /**

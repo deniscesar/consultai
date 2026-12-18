@@ -8,6 +8,7 @@ import {
   SlotUnavailableError,
   type AvailabilityService,
 } from '../availability/availability.service.js'
+import type { DelinquentsService } from '../billing/delinquents.service.js'
 import type { ConfirmationBatchService } from '../confirmations/confirmation-batch.service.js'
 import type { LogBuffer } from '../infra/logging.js'
 import type { SettingsStore } from '../infra/settings-store.js'
@@ -69,13 +70,14 @@ export function buildServer(deps: {
   provider: SchedulingProvider
   availability: AvailabilityService
   confirmationBatch: ConfirmationBatchService
+  delinquents: DelinquentsService
   simplesDental: SimplesDentalClient
   settings: SettingsStore<typeof schedulingSettingsSchema>
   logs: LogBuffer
   apiKey: string
   logger: Logger
 }) {
-  const { provider, availability, confirmationBatch, simplesDental, settings, logs, apiKey } = deps
+  const { provider, availability, confirmationBatch, delinquents, simplesDental, settings, logs, apiKey } = deps
   const app = Fastify({ loggerInstance: deps.logger })
 
   app.get('/health', { logLevel: 'warn' }, async () => ({ ok: true }))
@@ -121,6 +123,10 @@ export function buildServer(deps: {
     // ---- Confirmações automáticas
     /** Consultas do próximo dia útil que devem receber confirmação */
     api.get('/confirmations/batch', async (req) => confirmationBatch.build(batchQuerySchema.parse(req.query)))
+
+    // ---- Cobrança
+    /** Pacientes com recebimentos vencidos (indicador de inadimplência do Simples Dental), com celular completo */
+    api.get('/billing/delinquents', async () => ({ items: await delinquents.list(), fetchedAt: new Date() }))
 
     // ---- Simples Dental: diagnóstico da conexão
     /** Faz login e lista as clínicas disponíveis (sem tokens) */

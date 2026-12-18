@@ -6,6 +6,7 @@ import { z } from 'zod'
  * Variáveis disponíveis nos textos:
  *  - confirmation: {nome}, {profissional}, {clinica}, {data}
  *  - rescheduled:  {data}
+ *  - billing:      {nome}, {valor}, {vencimento}, {dias}, {clinica}, {profissional}, {recebedor}
  */
 
 const text = (max = 1000) => z.string().trim().min(1).max(max)
@@ -26,6 +27,8 @@ export const whatsappSettingsSchema = z.object({
     appointmentCancelled: text(),
     failure: text(),
     rescheduleManual: text(),
+    /** Cobrança (disparo manual, com botões de Pix da profissional que cobra) */
+    billing: text(),
   }),
 })
 
@@ -57,6 +60,15 @@ export function defaultWhatsAppSettings(sendIntervalMs: number): WhatsAppSetting
       failure:
         'Recebemos sua resposta, mas não consegui registrá-la agora. Nossa equipe vai verificar e entrar em contato. 🙏',
       rescheduleManual: 'Certo! Nossa equipe vai entrar em contato em breve para *remarcar* sua consulta. 🗓️',
+      billing: [
+        'Olá, *{nome}*! 👋',
+        '',
+        'Consta em aberto na *{clinica}* o valor de *{valor}*, com vencimento em {vencimento}.',
+        '',
+        'Você pode pagar pelo Pix de *{recebedor}*: toque no botão abaixo para copiar a chave. 💚',
+        '',
+        'Se já pagou, por favor desconsidere esta mensagem. Qualquer dúvida, é só responder por aqui.',
+      ].join('\n'),
     },
   }
 }
